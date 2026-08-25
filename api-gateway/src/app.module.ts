@@ -3,6 +3,7 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { ConfigModule } from '@nestjs/config';
 import {  ThrottlerModule } from '@nestjs/throttler';
+import { ProxyModule } from './proxy/proxy.module';
 
 @Module({
   imports: [ConfigModule.forRoot({
@@ -15,7 +16,8 @@ import {  ThrottlerModule } from '@nestjs/throttler';
         limit: 100, //100 request per minute
       }
     ]
-  })
+  }),
+  ProxyModule
 ],
   controllers: [AppController],
   providers: [AppService],
