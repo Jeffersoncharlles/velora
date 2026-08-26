@@ -54,6 +54,7 @@ async function bootstrap() {
     transform: true, // Transforma os tipos de dados para os tipos definidos no DTO
   }));
 
+
   const config = new DocumentBuilder()
     .setTitle('Velora API Gateway')
     .setDescription(`

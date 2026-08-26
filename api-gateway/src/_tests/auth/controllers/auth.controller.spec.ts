@@ -1,4 +1,4 @@
-import { AuthController } from '@/auth/controllers/auth.controller';
+import { AuthController } from '@/domain/auth/controllers/auth.controller';
 import { Test, TestingModule } from '@nestjs/testing';
 
 
