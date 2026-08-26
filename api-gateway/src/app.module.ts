@@ -1,42 +1,53 @@
-import { Module, type MiddlewareConsumer, type NestModule } from '@nestjs/common';
+import { Module,  MiddlewareConsumer,  NestModule } from '@nestjs/common';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { ProxyModule } from './proxy/proxy.module';
 import { MiddlewareModule } from './middleware/middleware.module';
 import { LoggingMiddleware } from './middleware/logging/logging.middleware';
 import { AuthModule } from './auth/auth.module';
+import { APP_GUARD } from '@nestjs/core';
+import { CustomThrottlerGuard } from './guards/throttler.guard';
 
 @Module({
   imports: [ConfigModule.forRoot({
     isGlobal: true,// poder trabalhar com variáveis de ambiente em qualquer lugar da aplicação
   }),
-  ThrottlerModule.forRoot({
-    throttlers: [
+  ThrottlerModule.forRootAsync({
+    imports: [ConfigModule],
+    useFactory:  (configService:ConfigService) => 
+      [
       {
         name: 'short', // Nome do throttler
         ttl: 1000,// 1 segundo
-        limit: 10, //10 request per minute
+        limit: configService.get<number>('RATE_LIMIT_SHORT',10)  , //10 request per minute
       },
       {
         name: 'medium', // Nome do throttler
         ttl:6000,// 1 minuto
-        limit: 100, //100 request per minute
+        limit: configService.get<number>('RATE_LIMIT_MEDIUM',100) , //100 request per minute
       },
       {
         name: 'long', // Nome do throttler
         ttl:900000,// 15 minuto
-        limit: 100, //1000 request per minute 15 minutes
+        limit: configService.get<number>('RATE_LIMIT_LONG',1000) , //1000 request per minute 15 minutes
       }
-    ]
+    ],
+    inject: [ConfigService],
   }),
   ProxyModule,
   MiddlewareModule,
   AuthModule,
 ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [
+    AppService,
+    {
+      provide: APP_GUARD,
+      useClass: CustomThrottlerGuard,
+    }
+  ],
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
