@@ -1,8 +1,9 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import helmet from 'helmet';
-import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
+import { SwaggerModule } from '@nestjs/swagger';
 import { ValidationPipe } from '@nestjs/common';
+import { SwaggerConfig } from './config/swagger.config';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
@@ -54,15 +55,20 @@ async function bootstrap() {
     transform: true, // Transforma os tipos de dados para os tipos definidos no DTO
   }));
 
-  const config = new DocumentBuilder()
-    .setTitle('Velora API Gateway')
-    .setDescription('API Gateway para o Velora')
-    .setVersion('1.0')
-    .addBearerAuth()
-    .build();
+  const document = SwaggerModule.createDocument(app, SwaggerConfig);
+  SwaggerModule.setup('api', app, document,{
+    swaggerOptions: {
+      persistAuthorization: true, // Mantém o token de autorização entre as sessões
+    },
+    customSiteTitle: 'Velora API Gateway Documentation', // Título personalizado para a documentação
+    customCss:`
+    .swagger-ui .topbar { display: none; }
+    .swagger-ui .info .title {color: #3b82f6; font-size: 2em; font-weight: bold;}
+    .swagger-ui .info .description {color: #6b7280; font-size: 1.2em;}
 
-  const document = SwaggerModule.createDocument(app, config);
-  SwaggerModule.setup('api', app, document);
+    `, // Oculta a barra superior da documentação
+    // customfavIcon: '/favicon.ico', // Ícone personalizado para a documentação
+  });
 
   const port = process.env.PORT || 3005;
   await app.listen(port);

@@ -1,4 +1,4 @@
-import { AuthService } from '@/auth/services/auth.service';
+import { AuthService } from '@/domain/auth/services/auth.service';
 import { Test, TestingModule } from '@nestjs/testing';
 
 

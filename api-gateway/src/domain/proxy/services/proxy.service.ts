@@ -5,6 +5,13 @@ import { Injectable, Logger } from '@nestjs/common';
 import { firstValueFrom } from 'rxjs';
 
 
+type HttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH';
+interface UserInfo {
+  id: string;
+  email: string;
+  role: string;
+}
+
 @Injectable()
 export class ProxyService {
   private readonly logger = new Logger(ProxyService.name);
@@ -13,11 +20,11 @@ export class ProxyService {
 
    async proxyRequest(
     serviceName: keyof typeof serviceConfig, 
-    method: string,
+    method: HttpMethod,
     path: string,
-    data?: any,
-    headers: any = {},
-    userInfo?: any
+    data?: unknown,
+    headers: Record<string, string> = {},
+    userInfo?: UserInfo
   ) {
     const service = serviceConfig[serviceName];
     const url = `${service.url}${path}`;
@@ -32,11 +39,9 @@ export class ProxyService {
         'X-user-email': userInfo?.email || '',
       }
 
-      
-
       const response = await firstValueFrom(
         this.httpService.request({
-          method:method.toLocaleLowerCase() as any,
+          method:method.toLocaleLowerCase() as HttpMethod ,
           url,
           data,
           headers: enhancedHeaders,
