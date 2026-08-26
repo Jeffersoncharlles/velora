@@ -1,5 +1,6 @@
+import { AuthController } from '@/auth/controllers/auth.controller';
 import { Test, TestingModule } from '@nestjs/testing';
-import { AuthController } from './auth.controller';
+
 
 describe('AuthController', () => {
   let controller: AuthController;
