@@ -1,4 +1,4 @@
-import { DocumentBuilder } from "@nestjs/swagger";
+import { DocumentBuilder, type SwaggerCustomOptions } from "@nestjs/swagger";
 
 
 
@@ -54,4 +54,18 @@ export const SwaggerConfig = {
     .addTag('Payments', 'Endpoints para processamento de pagamentos')
     .addTag('Health', 'Endpoints para monitoramento de saúde')
     .build()
+}
+
+export const SwaggerOptions:SwaggerCustomOptions = {
+  swaggerOptions: {
+      persistAuthorization: true, // Mantém o token de autorização entre as sessões
+    },
+    customSiteTitle: 'Velora API Gateway Documentation', // Título personalizado para a documentação
+    customCss:`
+    .swagger-ui .topbar { display: none; }
+    .swagger-ui .info .title {color: #3b82f6; font-size: 2em; font-weight: bold;}
+    .swagger-ui .info .description {color: #6b7280; font-size: 1.2em;}
+
+    `, // Oculta a barra superior da documentação
+    // customfavIcon: '/favicon.ico', // Ícone personalizado para a documentação
 }
