@@ -39,8 +39,6 @@ export class ProxyService {
         'X-user-email': userInfo?.email || '',
       }
 
-      
-
       const response = await firstValueFrom(
         this.httpService.request({
           method:method.toLocaleLowerCase() as HttpMethod ,

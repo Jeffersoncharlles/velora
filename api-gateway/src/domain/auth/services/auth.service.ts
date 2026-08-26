@@ -19,6 +19,10 @@ export interface UserSession {
     email: string;
   } | null;
 }
+export interface AuthResponse{
+  access_token: string;
+  user: UserSession['user'];
+}
 
 @Injectable()
 export class AuthService {
@@ -28,7 +32,7 @@ export class AuthService {
 
   ){}
 
-  validateJwtToken(token: string) {
+  validateJwtToken(token: string): Promise<any> {
     try {
       return this.jwtService.verify(token);
     } catch (error) {
@@ -48,10 +52,10 @@ export class AuthService {
       throw new UnauthorizedException('Invalid session token');
     }
   }
-  async login(payload: LoginDto){
+  async login(payload: LoginDto): Promise<AuthResponse> {
     try{
       const {data} = await firstValueFrom(
-        this.httpService.post<{token: string}>(
+        this.httpService.post(
           `${serviceConfig.users.url}/login`,
           payload,
           {
@@ -64,11 +68,11 @@ export class AuthService {
       throw new UnauthorizedException('Invalid credentials');
     }
   }
-  async register(payload: RegisterDto){
+  async register(payload: RegisterDto): Promise<AuthResponse> {
     try {
       
     const {data} = await firstValueFrom(
-        this.httpService.post<{token: string}>(
+        this.httpService.post(
           `${serviceConfig.users.url}/auth/register`,
           payload,
           {
