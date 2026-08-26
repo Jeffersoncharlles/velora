@@ -1,9 +1,9 @@
-import type { HttpService } from '@nestjs/axios';
+import { HttpService } from '@nestjs/axios';
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { serviceConfig } from '@/config/gateway.config';
-import type { JwtService } from '@nestjs/jwt';
+import  { JwtService } from '@nestjs/jwt';
 import { firstValueFrom } from 'rxjs';
-import { ca } from 'zod/locales';
+
 
 
 export interface UserSession {
@@ -26,7 +26,7 @@ export class AuthService {
 
   ){}
 
-  async validateJwtToken(token: string): Promise<any> {
+  validateJwtToken(token: string): Promise<any> {
     try {
       return this.jwtService.verify(token);
     } catch (error) {

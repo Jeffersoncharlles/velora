@@ -33,7 +33,7 @@ import { AuthModule } from './auth/auth.module';
   }),
   ProxyModule,
   MiddlewareModule,
-  AuthModule
+  AuthModule,
 ],
   controllers: [AppController],
   providers: [AppService],
