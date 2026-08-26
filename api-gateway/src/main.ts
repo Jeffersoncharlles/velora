@@ -14,7 +14,6 @@ async function bootstrap() {
         styleSrc: ["'self'", "'unsafe-inline'"],//fonte de css
         imgSrc: ["'self'", 'data:', 'https:'],//fonte de imagens
       },
-      
     },
     crossOriginEmbedderPolicy: false, // desabilitar a política de segurança de recursos incorporados
     hsts:{
@@ -24,16 +23,16 @@ async function bootstrap() {
     }
   }))
   app.enableCors({
-    origin: (origin, callback)=>{
-      if(!origin) {
-       return callback(null, true);
-      } 
-      // Verificar se a origem está na lista de origens permitidas
-      const allwoedOrigins = process.env.CORS_ORIGINS?.split(',') || ['*'];
-      if(allwoedOrigins.includes(origin)) {
+   origin: (origin, callback) => {
+      if (!origin) return callback(null, true);
+
+      const allowedOrigins = process.env.CORS_ORIGIN?.split(',') || ['*'];
+
+      if (allowedOrigins.includes('*') || allowedOrigins.includes(origin)) {
         callback(null, true);
+      } else {
+        callback(new Error('Not allowed by CORS'));
       }
-      callback(new Error('Not allowed by CORS'));
     },
     methods: ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE'], // Métodos permitidos
     allowedHeaders: [
