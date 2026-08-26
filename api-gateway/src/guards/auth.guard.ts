@@ -3,6 +3,12 @@ import type { Reflector } from '@nestjs/core';
 import { AuthGuard } from '@nestjs/passport';
 import { Observable } from 'rxjs';
 
+interface JwtUser {
+  id: string;
+  email: string;
+  role: string;
+}
+
 @Injectable()
 export class JwtAuthGuard extends AuthGuard() {
   constructor(private reflector: Reflector) {
@@ -23,10 +29,15 @@ export class JwtAuthGuard extends AuthGuard() {
     return super.canActivate(context);
   }
 
-  handleRequest<TUser = any>(err: any, user: any, info: any, context: ExecutionContext, status?: any): TUser {
+  handleRequest<TUser = JwtUser>(
+    err: Error | null, 
+    user: JwtUser, 
+    _info: unknown, 
+    _context: ExecutionContext, 
+    _status?: unknown): TUser {
     if (err || !user) {
       throw err || new UnauthorizedException();
     }
-    return user;
+    return user as TUser;
   }
 }

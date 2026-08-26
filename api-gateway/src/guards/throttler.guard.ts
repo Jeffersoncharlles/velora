@@ -1,10 +1,10 @@
-import {  Injectable, type ExecutionContext } from '@nestjs/common';
+import {  Injectable } from '@nestjs/common';
 import  { ThrottlerException, ThrottlerGuard, type ThrottlerRequest } from '@nestjs/throttler';
 
 
 @Injectable()
 export class CustomThrottlerGuard extends ThrottlerGuard {
-    protected async getTracker(req: Record<string, any>):  Promise<string> {
+    protected async getTracker(req: Record<string, Request>):  Promise<string> {
     return `${req.ip}-${req.headers['user-agent']}`;
   }
 
