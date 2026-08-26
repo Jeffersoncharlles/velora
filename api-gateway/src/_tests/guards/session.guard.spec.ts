@@ -1,4 +1,4 @@
-import { SessionGuard } from "@/auth/guards/session.guard";
+import { SessionGuard } from "@/guards/session.guard";
 import { Reflector } from "@nestjs/core";
 
 
