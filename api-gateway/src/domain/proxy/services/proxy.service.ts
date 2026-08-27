@@ -30,7 +30,6 @@ export class ProxyService {
         'X-user-role': userInfo?.role || '',
         'X-user-email': userInfo?.email || '',
       }
-
       const response = await firstValueFrom(
         this.httpService.request({
           method:method?.toLocaleLowerCase() as HttpMethod ,
@@ -39,8 +38,6 @@ export class ProxyService {
           headers: enhancedHeaders,
         }),
       );
-
-
       return response.data
   }
 
@@ -91,6 +88,4 @@ export class ProxyService {
       return { status: 'unhealthy', error: error || 'Unknown error' };
     }
   }
-
-  
 }
