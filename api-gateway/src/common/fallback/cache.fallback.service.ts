@@ -29,15 +29,23 @@ export class CacheFallbackService {
   }
   
 
-  async createCacheFallback<T>(key: string, cacheTimeout: number, defaultValue?: T): Promise<T> {
-    const cachedData = await this.getCachedData<T>(key, cacheTimeout);
-    if (cachedData ) {
-      this.logger.log(`Returning cached data for key: ${key}`);
-      return cachedData;
-    }
-    this.logger.warn(`No cached data found for key: ${key}, returning default value`);
+ createCacheFallback<T>(
+    key: string,
+    defaultData: T,
+    timeout: number = 300000,
+  ): () => Promise<T> {
+    return async (): Promise<T> => {
+      const cached = await this.getCachedData<T>(key, timeout);
 
-   return  defaultValue as T;
+      if (cached) {
+        this.logger.log(`Using cached data for ${key}`);
+        return cached;
+      }
+
+      this.logger.warn(`No cached data available for ${key}, using default`);
+
+      return defaultData;
+    };
   }
 }
 //cache in memory 

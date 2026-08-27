@@ -4,25 +4,41 @@ import { Injectable, Logger } from "@nestjs/common";
 export class DefaultFallbackService {
   private readonly logger = new Logger(DefaultFallbackService.name);
   
-  async createDefaultFallback<T>(defaultResponse: T, serviceName: string): Promise<T> {
-    this.logger.warn(`Using default fallback for service: ${serviceName}`);
-    return Promise.resolve(defaultResponse as T);
+ createDefaultFallback<T>(
+    defaultResponse: T,
+    serviceName: string,
+  ): () => Promise<T> {
+    return async (): Promise<T> => {
+      this.logger.warn(`Using default fallback for ${serviceName}`);
+
+      return defaultResponse;
+    };
   }
 
-  async createErrorFallback(error: Error, serviceName: string): Promise<never> {
-    this.logger.error(`Error error for: ${error.message}. Service: ${serviceName}`);
-    throw new Error(`${serviceName} service unavailable: ${error.message}`);
+  createErrorFallback(
+    serviceName: string,
+    errorMessage: string,
+  ): () => Promise<never> {
+    return async (): Promise<never> => {
+      this.logger.error(`Fallback error for ${serviceName}: ${errorMessage}`);
+      throw new Error(`${serviceName} service unavailable: ${errorMessage}`);
+    };
   }
 
-  async createEmptyArrayFallback<T>(serviceName: string): Promise<T[]> {
-    this.logger.warn(`Using empty array fallback for service: ${serviceName}`);
-    return Promise.resolve([] as T[]);
+  createEmptyArrayFallback<T>(serviceName: string): () => Promise<T[]> {
+    return async (): Promise<T[]> => {
+      this.logger.warn(`Using empty array fallback for ${serviceName}`);
+
+      return [];
+    };
   }
 
-  async createEmptyObjectFallback<T>(serviceName: string): Promise<T> {
-    this.logger.warn(`Using empty object fallback for service: ${serviceName}`);
-    return Promise.resolve({} as T);
-  }
+  createEmptyObjectFallback<T>(serviceName: string): () => Promise<T> {
+    return async (): Promise<T> => {
+      this.logger.warn(`Using empty object fallback for ${serviceName}`);
 
+      return {} as T;
+    };
+  }
   
 }
