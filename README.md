@@ -1,74 +1,68 @@
 # Velora
 
-> Marketplace modular construído com uma arquitetura de microserviços, tendo o **API Gateway** como ponto de entrada único para clientes.
+> API Gateway do ecossistema de marketplace Velora, construído em NestJS e preparado para integrar servicos independentes.
 
-## Visão geral
+## Estado do repositório
 
-O Velora centraliza autenticação, catálogo, checkout e pagamentos em serviços independentes. O `api-gateway` recebe as requisições externas, aplica políticas transversais — como CORS, segurança, validação, logs e limitação de requisições — e encaminha cada chamada ao serviço responsável.
+Este repositório contem atualmente apenas o [`api-gateway`](./api-gateway). O gateway ja disponibiliza endpoints de disponibilidade e autenticacao, documentacao OpenAPI e uma camada de comunicacao HTTP para os servicos internos.
 
-```mermaid
-flowchart TB
-    Client[Cliente / Aplicação] --> Gateway[API Gateway :3005]
-    Gateway --> Users[Users Service :3000]
-    Gateway --> Products[Products Service :3001]
-    Gateway --> Checkout[Checkout Service :3003]
-    Gateway --> Payments[Payments Service :3004]
-
-    Checkout -. eventos .-> Broker[RabbitMQ]
-    Payments -. eventos .-> Broker
-```
+Os servicos de usuarios, produtos, checkout e pagamentos, assim como o RabbitMQ, fazem parte da arquitetura prevista, mas nao estao implementados neste repositorio. Para que login, cadastro e verificacoes de saude remotas funcionem, seus respectivos servicos precisam estar acessiveis nos enderecos configurados.
 
 ## Arquitetura
 
-| Componente | Responsabilidade | Porta padrão |
-| --- | --- | ---: |
-| API Gateway | Ponto de entrada, autenticação e encaminhamento de requisições | `3005` |
-| Users Service | Usuários, credenciais e sessões | `3000` |
-| Products Service | Catálogo e produtos | `3001` |
-| Checkout Service | Carrinho e fechamento de pedidos | `3003` |
-| Payments Service | Processamento de pagamentos | `3004` |
-| RabbitMQ | Comunicação assíncrona orientada a eventos | — |
+```mermaid
+flowchart TB
+    Client[Cliente ou aplicacao] --> Gateway[API Gateway :3005]
+    Gateway --> Users[Users Service]
+    Gateway -. preparado para integracao .-> Products[Products Service]
+    Gateway -. preparado para integracao .-> Checkout[Checkout Service]
+    Gateway -. preparado para integracao .-> Payments[Payments Service]
 
-### Princípios do projeto
+    Checkout -. arquitetura planejada .-> Broker[RabbitMQ]
+    Payments -. arquitetura planejada .-> Broker
+```
 
-- **API Gateway Pattern** para concentrar preocupações de borda.
-- **Database per Service**, preservando a autonomia de cada domínio.
-- **Arquitetura orientada a eventos** com RabbitMQ quando operações precisam ser assíncronas.
-- **Saga por coreografia** para coordenar fluxos distribuídos, como checkout e pagamento.
-- Configuração por variáveis de ambiente, logs estruturados e rastreabilidade entre serviços.
+| Componente | Estado | Responsabilidade |
+| --- | --- | --- |
+| API Gateway | Implementado | Entrada HTTP, autenticacao, documentacao, politicas de borda e integracao HTTP. |
+| Users Service | Externo | Recebe login, cadastro e validacao de sessao. |
+| Products Service | Externo | Catalogo e produtos. |
+| Checkout Service | Planejado | Carrinho e criacao de pedidos. |
+| Payments Service | Planejado | Processamento de pagamentos. |
+| RabbitMQ | Planejado | Comunicacao assincrona orientada a eventos. |
 
-## Implementado atualmente
+## Recursos implementados
 
-O repositório contém, neste momento, o serviço [`api-gateway`](./api-gateway), desenvolvido em NestJS. Ele oferece:
-
-- documentação OpenAPI/Swagger;
-- autenticação e validação de token JWT/sessão;
-- proxy HTTP para serviços internos, incluindo contexto do usuário nos cabeçalhos;
-- `Helmet`, CORS configurável, validação global de payloads e rate limiting;
-- middleware de logs.
-
-Os demais serviços apresentados no diagrama representam a arquitetura-alvo e são configurados como dependências externas do gateway.
+- Swagger/OpenAPI em `/api`.
+- Login e cadastro encaminhados ao Users Service.
+- Cliente HTTP reutilizavel para encaminhar requisicoes e propagar `X-user-id`, `X-user-role` e `X-user-email` quando houver contexto de usuario.
+- Endpoint de saude do gateway com verificacao remota de usuarios, produtos e pedidos.
+- Validacao global de payloads: propriedades fora dos DTOs sao rejeitadas.
+- Helmet, CORS configuravel, logs de requisicao e rate limiting global.
+- DTOs de autenticacao com validacao de e-mail e senha de pelo menos seis caracteres.
+- Guardas, decorators e estrategia JWT disponiveis para uso por rotas protegidas futuras.
 
 ## Tecnologias
 
-- Node.js e TypeScript
-- NestJS
+- Node.js 20+
+- TypeScript e NestJS 11
 - pnpm
-- JWT e Passport
+- Passport e JWT
 - Swagger / OpenAPI
-- Zod e `class-validator`
+- Axios via `@nestjs/axios` e RxJS
+- Zod, `class-validator` e `class-transformer`
 - Helmet, CORS e `@nestjs/throttler`
 - Jest e Biome
 
-## Como executar o API Gateway
+## Como executar
 
-### Pré-requisitos
+### Pre-requisitos
 
 - Node.js 20 ou superior
 - pnpm
-- Os serviços dependentes em execução, caso queira testar login, cadastro ou proxies reais
+- Um Users Service acessivel, caso queira testar `/auth/login` ou `/auth/register`
 
-### Instalação
+### Instalacao
 
 ```bash
 cd api-gateway
@@ -76,36 +70,39 @@ pnpm install
 cp .env.sample .env
 ```
 
-Atualize o arquivo `.env` com os endereços dos serviços do seu ambiente:
+Configure o `.env` para o seu ambiente. O arquivo de exemplo contem os valores abaixo:
 
 ```env
 PORT="3005"
-JWT_SECRET="uma_chave_segura"
+JWT_SECRET="your_jwt_secret_key"
 USERS_SERVICE_URL="http://localhost:3000"
 PRODUCTS_SERVICE_URL="http://localhost:3001"
 CHECKOUT_SERVICE_URL="http://localhost:3003"
 PAYMENT_SERVICE_URL="http://localhost:3004"
 CORS_ORIGIN="*"
+RATE_LIMIT_SHORT=10
+RATE_LIMIT_MEDIUM=100
+RATE_LIMIT_LONG=1000
 ```
 
-Inicie em modo de desenvolvimento:
+Use uma chave JWT forte fora do ambiente local e restrinja `CORS_ORIGIN` aos dominios autorizados em producao.
+
+Inicie o gateway em desenvolvimento:
 
 ```bash
 pnpm start:dev
 ```
 
-O gateway ficará disponível em `http://localhost:3005` e a documentação interativa em `http://localhost:3005/api`.
+O servico fica disponivel em `http://localhost:3005` e o Swagger em `http://localhost:3005/api`.
 
-## Rotas disponíveis
+## Rotas expostas
 
-As rotas abaixo são expostas hoje pelo gateway:
-
-| Método | Rota | Descrição |
+| Metodo | Rota | Comportamento |
 | --- | --- | --- |
-| `GET` | `/` | Resposta básica de disponibilidade do gateway. |
-| `GET` | `/health` | Consulta o estado do gateway e dos serviços configurados. |
-| `POST` | `/auth/login` | Encaminha o login ao serviço de usuários. |
-| `POST` | `/auth/register` | Encaminha o cadastro ao serviço de usuários. |
+| `GET` | `/` | Retorna `Hello World!`, confirmando que o gateway respondeu. |
+| `GET` | `/health` | Retorna o estado do gateway e consulta `/health` nos servicos de usuarios, produtos e pedidos. Uma dependencia indisponivel aparece como `unhealthy`. |
+| `POST` | `/auth/login` | Valida `email` e `password`, aplica limite de cinco requisicoes por minuto e encaminha para `POST {USERS_SERVICE_URL}/login`. |
+| `POST` | `/auth/register` | Valida os dados, aplica limite de cinco requisicoes por minuto e encaminha para `POST {USERS_SERVICE_URL}/auth/register`. |
 
 Exemplo de login:
 
@@ -115,36 +112,48 @@ curl --request POST http://localhost:3005/auth/login \
   --data '{"email":"voce@exemplo.com","password":"sua-senha"}'
 ```
 
-## Qualidade e testes
+## Scripts de qualidade
 
-No diretório `api-gateway`, execute:
+No diretorio `api-gateway`, execute:
 
 ```bash
-pnpm check      # lint e formatação com Biome
-pnpm test       # testes unitários
-pnpm test:e2e   # testes de integração ponta a ponta
-pnpm build      # compilação de produção
+pnpm check      # lint, formatacao e verificacoes do Biome
+pnpm test       # testes unitarios
+pnpm test:e2e   # testes de integracao
+pnpm build      # compilacao de producao
 ```
 
-## Estrutura atual
+Na varredura de agosto de 2026, `pnpm check` reportou 41 erros de estilo/importacao. `pnpm build` foi concluido com sucesso. Os testes unitarios falham por caminhos de guardas inexistentes e mocks ausentes para dependencias de autenticacao; o teste e2e falha porque o alias `@/` nao esta configurado no Jest e2e.
+
+## Estrutura
 
 ```text
 velora/
+├── README.md
 └── api-gateway/
     ├── src/
-    │   ├── auth/          # login, cadastro e guards
-    │   ├── config/        # variáveis e destinos dos serviços
-    │   ├── guards/        # rate limiting
-    │   ├── middleware/    # logs de requisição
-    │   └── proxy/         # cliente HTTP para microserviços
-    ├── test/
-    └── .env.sample
+    │   ├── config/                 # CORS, Helmet, Swagger e destinos dos servicos
+    │   ├── domain/
+    │   │   ├── auth/               # controller, DTOs, servico, estrategia e decorators
+    │   │   └── proxy/              # cliente HTTP para servicos internos
+    │   ├── guards/                 # JWT, sessao, papeis e rate limiting
+    │   ├── middleware/logging/     # logs HTTP
+    │   ├── _tests/                 # testes unitarios adicionais
+    │   ├── app.controller.ts       # rotas raiz e health check
+    │   └── main.ts                 # bootstrap da aplicacao
+    ├── test/                       # testes e2e
+    ├── .env.sample
+    └── package.json
 ```
 
-## Próximos serviços
+## Proximos passos arquiteturais
 
-O desenho do Velora prevê a evolução independente dos serviços de usuários, produtos, checkout e pagamentos, além da mensageria com RabbitMQ. Cada serviço deve possuir contrato de API, testes, observabilidade e persistência próprios, mantendo o gateway como a camada pública de acesso.
+- Implementar os servicos de dominio em repositorios ou pacotes independentes.
+- Expor rotas de proxy para catalogo, checkout e pagamentos conforme seus contratos forem definidos.
+- Formalizar contratos de eventos e integrar RabbitMQ para fluxos assincronos.
+- Aplicar os guardas JWT, sessao e papeis nas rotas que exigirem autenticacao.
+- Corrigir os diagnosticos do Biome e ampliar os testes de comportamento e integracao.
 
 ---
 
-Feito para o ecossistema de marketplace **Velora**.
+Feito para o ecossistema de marketplace Velora.
