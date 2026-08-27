@@ -1,10 +1,11 @@
 import { Module } from '@nestjs/common';
 import { ProxyService } from './services/proxy.service';
 import { HttpModule, } from '@nestjs/axios';
+import { CircuitBreakerModule } from '@/common/circuit-breaker/circuit-breaker.module';
 
 
 @Module({
-  imports: [HttpModule],
+  imports: [HttpModule, CircuitBreakerModule],
   providers: [ProxyService],
   exports: [ProxyService],
 })
