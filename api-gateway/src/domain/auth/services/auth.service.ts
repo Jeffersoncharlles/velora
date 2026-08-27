@@ -1,12 +1,10 @@
 import { HttpService } from '@nestjs/axios';
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { serviceConfig } from '@/config/gateway.config';
-import  { JwtService } from '@nestjs/jwt';
+import { JwtService } from '@nestjs/jwt';
 import { firstValueFrom } from 'rxjs';
 import type { LoginDto } from '../dtos/login.dto';
 import type { RegisterDto } from '../dtos/register.dto';
-
-
 
 export interface UserSession {
   valid: boolean;
@@ -19,7 +17,7 @@ export interface UserSession {
     email: string;
   } | null;
 }
-export interface AuthResponse{
+export interface AuthResponse {
   access_token: string;
   user: UserSession['user'];
 }
@@ -29,8 +27,7 @@ export class AuthService {
   constructor(
     private readonly jwtService: JwtService,
     private readonly httpService: HttpService,
-
-  ){}
+  ) {}
 
   validateJwtToken(token: string): Promise<any> {
     try {
@@ -41,47 +38,37 @@ export class AuthService {
   }
   async validateSessionToken(token: string): Promise<UserSession> {
     try {
-      const {data} = await firstValueFrom(
-        this.httpService.get<UserSession>(
-        `${serviceConfig.users.url}/sessions/validate/${token}`, {
+      const { data } = await firstValueFrom(
+        this.httpService.get<UserSession>(`${serviceConfig.users.url}/sessions/validate/${token}`, {
           timeout: serviceConfig.users.timeout,
-        }
-      ));
+        }),
+      );
       return data;
     } catch (error) {
       throw new UnauthorizedException('Invalid session token');
     }
   }
   async login(payload: LoginDto): Promise<AuthResponse> {
-    try{
-      const {data} = await firstValueFrom(
-        this.httpService.post(
-          `${serviceConfig.users.url}/login`,
-          payload,
-          {
-            timeout: serviceConfig.users.timeout,
-          }
-        )
+    try {
+      const { data } = await firstValueFrom(
+        this.httpService.post(`${serviceConfig.users.url}/login`, payload, {
+          timeout: serviceConfig.users.timeout,
+        }),
       );
       return data;
-    }catch(error){
+    } catch (error) {
       throw new UnauthorizedException('Invalid credentials');
     }
   }
   async register(payload: RegisterDto): Promise<AuthResponse> {
     try {
-      
-    const {data} = await firstValueFrom(
-        this.httpService.post(
-          `${serviceConfig.users.url}/auth/register`,
-          payload,
-          {
-            timeout: serviceConfig.users.timeout,
-          }
-        )
+      const { data } = await firstValueFrom(
+        this.httpService.post(`${serviceConfig.users.url}/auth/register`, payload, {
+          timeout: serviceConfig.users.timeout,
+        }),
       );
       return data;
-    }catch(error){
+    } catch (error) {
       throw new UnauthorizedException('Registration failed');
     }
   }

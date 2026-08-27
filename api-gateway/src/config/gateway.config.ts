@@ -1,18 +1,18 @@
 export const serviceConfig = {
-  users:{
+  users: {
     url: process.env.USERS_SERVICE_URL || 'http://localhost:3001',
-    timeout:10000, // 1seconds
+    timeout: 10000, // 1seconds
   },
-  products:{
+  products: {
     url: process.env.PRODUCTS_SERVICE_URL || 'http://localhost:3002',
-    timeout:10000 // 10 seconds
+    timeout: 10000, // 10 seconds
   },
-  checkout:{
+  checkout: {
     url: process.env.CHECKOUT_SERVICE_URL || 'http://localhost:3003',
-    timeout:10000
+    timeout: 10000,
   },
-  payment:{
+  payment: {
     url: process.env.PAYMENT_SERVICE_URL || 'http://localhost:3004',
-    timeout:10000 // 10 seconds
-  }
-} as const
+    timeout: 10000, // 10 seconds
+  },
+} as const;

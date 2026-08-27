@@ -1,13 +1,10 @@
-import { Injectable, Logger } from "@nestjs/common";
+import { Injectable, Logger } from '@nestjs/common';
 
 @Injectable()
 export class DefaultFallbackService {
   private readonly logger = new Logger(DefaultFallbackService.name);
-  
- createDefaultFallback<T>(
-    defaultResponse: T,
-    serviceName: string,
-  ): () => Promise<T> {
+
+  createDefaultFallback<T>(defaultResponse: T, serviceName: string): () => Promise<T> {
     return async (): Promise<T> => {
       this.logger.warn(`Using default fallback for ${serviceName}`);
 
@@ -15,10 +12,7 @@ export class DefaultFallbackService {
     };
   }
 
-  createErrorFallback(
-    serviceName: string,
-    errorMessage: string,
-  ): () => Promise<never> {
+  createErrorFallback(serviceName: string, errorMessage: string): () => Promise<never> {
     return async (): Promise<never> => {
       this.logger.error(`Fallback error for ${serviceName}: ${errorMessage}`);
       throw new Error(`${serviceName} service unavailable: ${errorMessage}`);
@@ -40,5 +34,4 @@ export class DefaultFallbackService {
       return {} as T;
     };
   }
-  
 }

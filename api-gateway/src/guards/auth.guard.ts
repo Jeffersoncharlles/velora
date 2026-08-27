@@ -1,4 +1,4 @@
-import {  ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
+import { ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
 import type { Reflector } from '@nestjs/core';
 import { AuthGuard } from '@nestjs/passport';
 import { Observable } from 'rxjs';
@@ -12,16 +12,11 @@ interface JwtUser {
 @Injectable()
 export class JwtAuthGuard extends AuthGuard() {
   constructor(private reflector: Reflector) {
-    super()
+    super();
   }
 
-  canActivate(
-    context: ExecutionContext,
-  ): boolean | Promise<boolean> | Observable<boolean> {
-    const isPublic = this.reflector.getAllAndOverride<boolean>('isPublic', [
-      context.getHandler(),
-      context.getClass(),
-    ]);
+  canActivate(context: ExecutionContext): boolean | Promise<boolean> | Observable<boolean> {
+    const isPublic = this.reflector.getAllAndOverride<boolean>('isPublic', [context.getHandler(), context.getClass()]);
     if (isPublic) {
       return true;
     }
@@ -30,11 +25,12 @@ export class JwtAuthGuard extends AuthGuard() {
   }
 
   handleRequest<TUser = JwtUser>(
-    err: Error | null, 
-    user: JwtUser, 
-    _info: unknown, 
-    _context: ExecutionContext, 
-    _status?: unknown): TUser {
+    err: Error | null,
+    user: JwtUser,
+    _info: unknown,
+    _context: ExecutionContext,
+    _status?: unknown,
+  ): TUser {
     if (err || !user) {
       throw err || new UnauthorizedException();
     }
