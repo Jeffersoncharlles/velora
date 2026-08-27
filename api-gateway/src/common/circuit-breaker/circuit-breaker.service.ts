@@ -3,9 +3,9 @@ import  { CircuitBreakerState, type CircuitBreakerOptions } from "./circuit-brea
 
 
 interface executeWithCircuitBreakerProps<T> {
+  key: string; // chave unica para identificar o circuito breaker
   operation: () => Promise<T>; // funcao pricipal que sera executada com o circuit breaker
   fallback?: () => Promise<T>; // funcao de fallback que sera executada caso o circuit breaker esteja aberto
-  key: string; // chave unica para identificar o circuito breaker
   options: CircuitBreakerOptions; // opcoes do circuito breaker
 }
 

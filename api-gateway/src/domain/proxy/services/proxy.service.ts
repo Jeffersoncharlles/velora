@@ -1,3 +1,4 @@
+import  { CircuitBreakerService } from '@/common/circuit-breaker/circuit-breaker.service';
 import { serviceConfig } from '@/config/gateway.config';
 import { HttpService } from '@nestjs/axios';
 import { Injectable, Logger } from '@nestjs/common';
@@ -14,9 +15,39 @@ interface UserInfo {
 
 @Injectable()
 export class ProxyService {
+  #nameKey = 'proxy-';
   private readonly logger = new Logger(ProxyService.name);
-  constructor(private readonly httpService: HttpService) {}
+  constructor(
+    private readonly httpService: HttpService,
+    private readonly circutBreakerService: CircuitBreakerService,
+  ) {}
 
+  async #performOperation(headers: Record<string, string> = {},
+    userInfo?: UserInfo,method?: HttpMethod,data?: unknown,url?: string) {
+    const enhancedHeaders = {
+        ...headers,
+        'X-user-id': userInfo?.id || '',
+        'X-user-role': userInfo?.role || '',
+        'X-user-email': userInfo?.email || '',
+      }
+
+      const response = await firstValueFrom(
+        this.httpService.request({
+          method:method?.toLocaleLowerCase() as HttpMethod ,
+          url,
+          data,
+          headers: enhancedHeaders,
+        }),
+      );
+
+
+      return response.data
+  }
+
+  async #fallbackOperation(serviceName: string,  url: string) {
+    this.logger.error(`Error proxying request to ${serviceName}: ${url}`);
+    throw new Error(`Service ${serviceName} is temporarily unavailable. Please try again later.`);
+  }
 
    async proxyRequest(
     serviceName: keyof typeof serviceConfig, 
@@ -31,31 +62,19 @@ export class ProxyService {
 
     this.logger.log(`Proxying request to ${url} with method ${method}`);
 
-    try{
-      const enhancedHeaders = {
-        ...headers,
-        'X-user-id': userInfo?.id || '',
-        'X-user-role': userInfo?.role || '',
-        'X-user-email': userInfo?.email || '',
+    return this.circutBreakerService.executeWithCircuitBreaker({
+      key: `${this.#nameKey}${serviceName}-${method}-${path}`,
+      operation: async () => await this.#performOperation(headers, userInfo, method, data, url),
+      fallback: async () => await  this.#fallbackOperation(serviceName,  url),
+      options:{
+        failureThreshold: 3,
+        timeout: 3000,
+        resetTimeout: 10000,
       }
+    });
+    //retorna o resultado da operacao com circuit breaker
+    //se a operacao falhar, executa a funcao de fallback
 
-      const response = await firstValueFrom(
-        this.httpService.request({
-          method:method.toLocaleLowerCase() as HttpMethod ,
-          url,
-          data,
-          headers: enhancedHeaders,
-        }),
-      );
-
-
-      return response.data
-
-
-    }catch (error) {
-      this.logger.error(`Error proxying request to ${serviceName}: ${url}`);
-      throw error;
-    }
   }
 
   async getServiceHealth(serviceName: string) {
@@ -72,4 +91,6 @@ export class ProxyService {
       return { status: 'unhealthy', error: error || 'Unknown error' };
     }
   }
+
+  
 }
