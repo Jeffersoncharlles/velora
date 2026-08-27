@@ -11,7 +11,7 @@ export interface CircuitBreakerOptions {
 }
 
 export interface CircuitBreakerState {
-  state: 'CLOSED' | 'OPEN' | 'HALF_OPEN'; //estado atual do circuito
+  state: 'CLOSED' | 'OPEN' | 'HALF_OPEN' ;  //estado atual do circuito
   failureCount: number; //numero de falhas consecutivas
   lastFailureTime: number; //timestamp da ultima falha
   nextAttemptTime: number; //timestamp da proxima tentativa de fechar o circuito
