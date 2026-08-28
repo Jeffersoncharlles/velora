@@ -1,6 +1,4 @@
-import { Module, MiddlewareConsumer, NestModule } from '@nestjs/common';
-import { AppController } from './app.controller';
-import { AppService } from './app.service';
+import { Module, type MiddlewareConsumer, type NestModule } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { ProxyModule } from './domain/proxy/proxy.module';
@@ -9,7 +7,10 @@ import { LoggingMiddleware } from './middleware/logging/logging.middleware';
 import { AuthModule } from './domain/auth/auth.module';
 import { APP_GUARD } from '@nestjs/core';
 import { CustomThrottlerGuard } from './guards/throttler.guard';
-import { HealthModule } from './domain/health/health/health.module';
+import { HealthModule } from './domain/health/health.module';
+import { HealthCheckModule } from './common/health/health.module';
+import { FallbackModule } from './common/fallback/fallback.module';
+import { CircuitBreakerModule } from './common/circuit-breaker/circuit-breaker.module';
 
 @Module({
   imports: [
@@ -40,11 +41,13 @@ import { HealthModule } from './domain/health/health/health.module';
     ProxyModule,
     MiddlewareModule,
     AuthModule,
+    HealthCheckModule,
     HealthModule,
+    FallbackModule,
+    CircuitBreakerModule
   ],
-  controllers: [AppController],
+  controllers: [],
   providers: [
-    AppService,
     {
       provide: APP_GUARD,
       useClass: CustomThrottlerGuard,
