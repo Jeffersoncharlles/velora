@@ -1,6 +1,5 @@
-import { JwtAuthGuard } from "@/guards/auth.guard";
-import { AuthService } from "@/domain/auth/services/auth.service";
-
+import { JwtAuthGuard } from '@/guards/auth.guard';
+import { AuthService } from '@/domain/auth/services/auth.service';
 
 describe('JwtAuthGuard', () => {
   it('should be defined', () => {

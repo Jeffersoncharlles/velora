@@ -1,7 +1,6 @@
 import { AuthService } from '@/domain/auth/services/auth.service';
 import { Test, TestingModule } from '@nestjs/testing';
 
-
 describe('AuthService', () => {
   let service: AuthService;
 

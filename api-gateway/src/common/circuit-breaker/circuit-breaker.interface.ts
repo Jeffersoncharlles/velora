@@ -11,7 +11,7 @@ export interface CircuitBreakerOptions {
 }
 
 export interface CircuitBreakerState {
-  state: 'CLOSED' | 'OPEN' | 'HALF_OPEN' ;  //estado atual do circuito
+  state: 'CLOSED' | 'OPEN' | 'HALF_OPEN'; //estado atual do circuito
   failureCount: number; //numero de falhas consecutivas
   lastFailureTime: number; //timestamp da ultima falha
   nextAttemptTime: number; //timestamp da proxima tentativa de fechar o circuito
@@ -20,6 +20,6 @@ export interface CircuitBreakerState {
 export interface CircuitBreakerResult<T> {
   success: boolean; //indica se a chamada foi bem sucedida
   data?: T; //dados retornados pela chamada, caso tenha sido bem sucedida
-  error?: Error; //erro retornado pela chamada, caso tenha falhado 
+  error?: Error; //erro retornado pela chamada, caso tenha falhado
   fromCache?: boolean; //indica se os dados foram retornados do cache, caso tenha sido bem sucedida
 }

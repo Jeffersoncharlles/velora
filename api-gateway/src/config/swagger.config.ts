@@ -1,7 +1,4 @@
-import { DocumentBuilder, type SwaggerCustomOptions } from "@nestjs/swagger";
-
-
-
+import { DocumentBuilder, type SwaggerCustomOptions } from '@nestjs/swagger';
 
 export const SwaggerConfig = {
   ...new DocumentBuilder()
@@ -21,11 +18,7 @@ export const SwaggerConfig = {
 
       `)
     .setVersion('1.0')
-    .setContact(
-      'Velora Team', 
-      'https://velora.com', 
-      'dev@velora.com'
-    )
+    .setContact('Velora Team', 'https://velora.com', 'dev@velora.com')
     .setLicense('MIT', 'https://opensource.org/licenses/MIT')
     .addBearerAuth(
       {
@@ -36,7 +29,7 @@ export const SwaggerConfig = {
         description: 'Enter JWT token to access protected routes',
         in: 'header',
       },
-      'JWT-auth'
+      'JWT-auth',
     )
     .addApiKey(
       {
@@ -45,7 +38,7 @@ export const SwaggerConfig = {
         in: 'header',
         description: 'Enter session token to validate session',
       },
-      'Session-auth'
+      'Session-auth',
     )
     .addTag('Authentication', 'Endpoints para autenticação e autorização')
     .addTag('Users', 'Endpoints para gestão de usuários')
@@ -53,19 +46,19 @@ export const SwaggerConfig = {
     .addTag('Checkout', 'Endpoints para carrinho e pedidos')
     .addTag('Payments', 'Endpoints para processamento de pagamentos')
     .addTag('Health', 'Endpoints para monitoramento de saúde')
-    .build()
-}
+    .build(),
+};
 
-export const SwaggerOptions:SwaggerCustomOptions = {
+export const SwaggerOptions: SwaggerCustomOptions = {
   swaggerOptions: {
-      persistAuthorization: true, // Mantém o token de autorização entre as sessões
-    },
-    customSiteTitle: 'Velora API Gateway Documentation', // Título personalizado para a documentação
-    customCss:`
+    persistAuthorization: true, // Mantém o token de autorização entre as sessões
+  },
+  customSiteTitle: 'Velora API Gateway Documentation', // Título personalizado para a documentação
+  customCss: `
     .swagger-ui .topbar { display: none; }
     .swagger-ui .info .title {color: #3b82f6; font-size: 2em; font-weight: bold;}
     .swagger-ui .info .description {color: #6b7280; font-size: 1.2em;}
 
     `, // Oculta a barra superior da documentação
-    // customfavIcon: '/favicon.ico', // Ícone personalizado para a documentação
-}
+  // customfavIcon: '/favicon.ico', // Ícone personalizado para a documentação
+};

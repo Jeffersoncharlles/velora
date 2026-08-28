@@ -12,22 +12,23 @@ async function bootstrap() {
   app.use(helmet(HelmetConfig));
   app.enableCors(CorsConfig);
 
-  app.useGlobalPipes(new ValidationPipe({
-    whitelist: true, // Remove propriedades não definidas no DTO
-    forbidNonWhitelisted: true, // Retorna erro se houver propriedades não definidas no DTO
-    transform: true, // Transforma os tipos de dados para os tipos definidos no DTO
-  }));
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true, // Remove propriedades não definidas no DTO
+      forbidNonWhitelisted: true, // Retorna erro se houver propriedades não definidas no DTO
+      transform: true, // Transforma os tipos de dados para os tipos definidos no DTO
+    }),
+  );
 
   const document = SwaggerModule.createDocument(app, SwaggerConfig);
-  SwaggerModule.setup('api', app, document,{
+  SwaggerModule.setup('api', app, document, {
     ...SwaggerOptions,
   });
 
   const port = process.env.PORT || 3005;
   await app.listen(port);
-  
+
   console.log(`🚀 API Gateway is running on: http://localhost:${port}`);
   console.log(`📚 Swagger documentation is available at: http://localhost:${port}/api`);
-
 }
 bootstrap();
