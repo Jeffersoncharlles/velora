@@ -6,8 +6,8 @@ import { serviceConfig } from '@/config/gateway.config';
 import { firstValueFrom, timeout } from 'rxjs';
 
 @Injectable()
-export class HealthService {
-  private readonly logger = new Logger(HealthService.name);
+export class HealthCheckService {
+  private readonly logger = new Logger(HealthCheckService.name);
   private readonly healthCache: Map<string, ServiceHealth> = new Map();
   
   constructor(
@@ -95,7 +95,7 @@ export class HealthService {
     });
   }
 
-  getCachedHealth(serviceName: keyof typeof serviceConfig): ServiceHealth | undefined {
+  getCachedHealth(serviceName: string): ServiceHealth | undefined {
     return this.healthCache.get(serviceName);
   }
 
