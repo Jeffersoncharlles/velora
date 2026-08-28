@@ -11,6 +11,8 @@ import { HealthModule } from './domain/health/health.module';
 import { HealthCheckModule } from './common/health/health.module';
 import { FallbackModule } from './common/fallback/fallback.module';
 import { CircuitBreakerModule } from './common/circuit-breaker/circuit-breaker.module';
+import { TimeoutModule } from './common/timeout/timeout.module';
+import { RetryModule } from './common/retry/retry.module';
 
 @Module({
   imports: [
@@ -44,7 +46,9 @@ import { CircuitBreakerModule } from './common/circuit-breaker/circuit-breaker.m
     HealthCheckModule,
     HealthModule,
     FallbackModule,
-    CircuitBreakerModule
+    CircuitBreakerModule,
+    TimeoutModule,
+    RetryModule
   ],
   controllers: [],
   providers: [

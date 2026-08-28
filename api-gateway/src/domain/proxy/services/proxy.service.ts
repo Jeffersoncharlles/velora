@@ -1,6 +1,6 @@
 import { CircuitBreakerService } from '@/common/circuit-breaker/circuit-breaker.service';
-import type { CacheFallbackService } from '@/common/fallback/cache.fallback.service';
-import type { DefaultFallbackService } from '@/common/fallback/default.fallback.service';
+import  { CacheFallbackService } from '@/common/fallback/cache.fallback.service';
+import  { DefaultFallbackService } from '@/common/fallback/default.fallback.service';
 import { serviceConfig } from '@/config/gateway.config';
 import { HttpService } from '@nestjs/axios';
 import { Injectable, Logger } from '@nestjs/common';
