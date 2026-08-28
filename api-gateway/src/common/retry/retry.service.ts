@@ -25,6 +25,9 @@ export class RetryService {
     }
     return Math.min(delay, options.maxDelay);
     //garante que o delay não ultrapasse o valor máximo definido em options.maxDelay
+
+    //segue a aws achitecture best practices para retry com exponential backoff e jitter
+    //cobre cenários de falhas temporárias, como problemas de rede ou sobrecarga do servidor, aumentando a resiliência da aplicação.
   }
 
   async #delay(ms: number){

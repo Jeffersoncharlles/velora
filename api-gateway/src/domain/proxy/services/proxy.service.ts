@@ -7,6 +7,7 @@ import { serviceConfig } from '@/config/gateway.config';
 import { HttpService } from '@nestjs/axios';
 import { Injectable, Logger } from '@nestjs/common';
 import { firstValueFrom } from 'rxjs';
+import { ProxyServiceNameCase } from './proxy.interface';
 
 type HttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH';
 interface UserInfo {
@@ -86,7 +87,6 @@ export class ProxyService {
     //pega os headers originais e adiciona informações do usuário,
     // como ID, função e email, para serem enviados na requisição ao serviço de destino.
 
-
     const response = await firstValueFrom(
       this.httpService.request({
         method: method?.toLocaleLowerCase() as HttpMethod,
@@ -108,12 +108,12 @@ export class ProxyService {
 
   #createServiceFallback(serviceName: string, method: string, url: string) {
     switch (serviceName) {
-      case 'user':
+      case ProxyServiceNameCase.user:
         if (url.includes('/auth/login')) {
           return this.defaultfallbackService.createErrorFallback(serviceName, 'Authentication service unavailable');
         }
         return this.defaultfallbackService.createErrorFallback('user', 'User service unavailable');
-      case 'product':
+      case ProxyServiceNameCase.product:
         if (method.toLowerCase() === 'get') {
           return this.cacheFallbackService.createCacheFallback(`products-${url}`, {
             products: [],
@@ -123,8 +123,8 @@ export class ProxyService {
           });
         }
         return this.defaultfallbackService.createErrorFallback('product', 'Product service unavailable');
-      case 'checkout':
-      case 'payment':
+      case ProxyServiceNameCase.checkout:
+      case ProxyServiceNameCase.payment:
         return this.defaultfallbackService.createErrorFallback(serviceName, `${serviceName} service unavailable`);
       default:
         return this.defaultfallbackService.createErrorFallback(serviceName, 'service unavailable');
