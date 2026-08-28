@@ -9,14 +9,13 @@ import { firstValueFrom, timeout } from 'rxjs';
 export class HealthCheckService {
   private readonly logger = new Logger(HealthCheckService.name);
   private readonly healthCache: Map<string, ServiceHealth> = new Map();
-  
+
   constructor(
     private readonly httpService: HttpService,
-    private readonly circuitBreakerService: CircuitBreakerService 
-  ){}
-  
-  async checkServiceHealth(serviceName: keyof typeof serviceConfig): Promise<ServiceHealth> {
+    private readonly circuitBreakerService: CircuitBreakerService,
+  ) {}
 
+  async checkServiceHealth(serviceName: keyof typeof serviceConfig): Promise<ServiceHealth> {
     const service = serviceConfig[serviceName];
     const startTime = Date.now();
 
@@ -24,23 +23,23 @@ export class HealthCheckService {
       await this.circuitBreakerService.executeWithCircuitBreaker({
         operation: async () => {
           const response = await firstValueFrom(
-            this.httpService.get(`${service.url}/health`, { timeout: service.timeout }).pipe(timeout(service.timeout))
+            this.httpService.get(`${service.url}/health`, { timeout: service.timeout }).pipe(timeout(service.timeout)),
           );
           return response.data;
         },
         fallback: async () => {
-        throw new Error(`Service ${serviceName} is unavailable`);
+          throw new Error(`Service ${serviceName} is unavailable`);
         },
         key: `health-${serviceName}`,
         options: {
           failureThreshold: 5,
           timeout: 60000,
           resetTimeout: 30000,
-        }}
-      ); 
+        },
+      });
 
       const responseTime = Date.now() - startTime;
-      const  serviceHealth: ServiceHealth = {
+      const serviceHealth: ServiceHealth = {
         name: serviceName,
         url: service.url,
         status: 'HEALTHY',
@@ -51,7 +50,6 @@ export class HealthCheckService {
       this.healthCache.set(serviceName, serviceHealth);
 
       return serviceHealth;
-      
     } catch (error) {
       const responseTime = Date.now() - startTime;
       const serviceHealth: ServiceHealth = {
@@ -71,11 +69,8 @@ export class HealthCheckService {
   }
 
   async getCheckedAllServicesHealth(): Promise<ServiceHealth[]> {
-    
     const services = Object.keys(serviceConfig) as (keyof typeof serviceConfig)[];
-    const healthChecks = await Promise.allSettled(
-      services.map(serviceName => this.checkServiceHealth(serviceName))
-    );//allSettled espera todos terminar, no importa si alguno falla, devuelve un array de resultados con estado fulfilled o rejected
+    const healthChecks = await Promise.allSettled(services.map((serviceName) => this.checkServiceHealth(serviceName))); //allSettled espera todos terminar, no importa si alguno falla, devuelve un array de resultados con estado fulfilled o rejected
 
     return healthChecks.map((result, index) => {
       if (result.status === 'fulfilled') {
@@ -90,7 +85,7 @@ export class HealthCheckService {
           responseTime: 0,
           lastChecked: new Date(),
           error: result.reason.message || 'Unknown error',
-        }
+        };
       }
     });
   }

@@ -1,12 +1,11 @@
 import { Module } from '@nestjs/common';
 import { HealthController } from './health.controller';
-
 import { HealthService } from './health.service';
-import { HealthCheckService } from '@/common/health/health.service';
+import { HealthCheckModule } from '@/common/health/health.module';
 
 @Module({
-  imports: [HealthCheckService],
+  imports: [HealthCheckModule],
   controllers: [HealthController],
-  providers: [HealthService]
+  providers: [HealthService],
 })
 export class HealthModule {}

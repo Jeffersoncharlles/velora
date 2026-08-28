@@ -1,11 +1,13 @@
 import { CircuitBreakerService } from '@/common/circuit-breaker/circuit-breaker.service';
-import type { CacheFallbackService } from '@/common/fallback/cache.fallback.service';
-import type { DefaultFallbackService } from '@/common/fallback/default.fallback.service';
+import  { CacheFallbackService } from '@/common/fallback/cache.fallback.service';
+import  { DefaultFallbackService } from '@/common/fallback/default.fallback.service';
+import  { RetryService } from '@/common/retry/retry.service';
+import  { TimeoutService } from '@/common/timeout/timeout.service';
 import { serviceConfig } from '@/config/gateway.config';
 import { HttpService } from '@nestjs/axios';
 import { Injectable, Logger } from '@nestjs/common';
-
 import { firstValueFrom } from 'rxjs';
+import { ProxyServiceNameCase } from './proxy.interface';
 
 type HttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH';
 interface UserInfo {
@@ -23,6 +25,8 @@ export class ProxyService {
     private readonly circutBreakerService: CircuitBreakerService,
     private readonly defaultfallbackService: DefaultFallbackService,
     private readonly cacheFallbackService: CacheFallbackService,
+    private readonly retryService: RetryService,
+    private readonly timeoutService: TimeoutService,
   ) {}
 
   async proxyRequest(
@@ -40,9 +44,23 @@ export class ProxyService {
 
     const fallback = this.#createServiceFallback(serviceName, method, url);
 
+    //retorna o resultado da operacao com circuit breaker
+    //se a operacao falhar, executa a funcao de fallback
+    //camada 1: Circuit Breaker
     return this.circutBreakerService.executeWithCircuitBreaker({
       key: `${this.#nameKey}${serviceName}-${method}-${path}`,
-      operation: async () => await this.#performOperation(serviceName, headers, userInfo, method, data, url),
+      operation:  async ()=>{
+        //Camada 2: Retry
+        return  await this.retryService.executeWithExponentialBackoff(
+          //Camada 3: Timeout
+          async () => await this.timeoutService.executeWithCustomTimeout(
+            // OPERATION
+            async () => await this.#performOperation(serviceName, headers, userInfo, method, data, url),
+            service.timeout//timeout from service config
+          ),
+          4//maxRetries
+        );
+      },
       fallback,
       options: {
         failureThreshold: 3,
@@ -50,23 +68,6 @@ export class ProxyService {
         resetTimeout: 10000,
       },
     });
-    //retorna o resultado da operacao com circuit breaker
-    //se a operacao falhar, executa a funcao de fallback
-  }
-
-  async getServiceHealth(serviceName: string) {
-    try {
-      const service = serviceConfig[serviceName as keyof typeof serviceConfig];
-      const url = `${service.url}/health`;
-      const response = await firstValueFrom(
-        this.httpService.get(url, {
-          timeout: 3000, // Set a timeout of 3 seconds for the health check request
-        }),
-      );
-      return response.data;
-    } catch (error) {
-      return { status: 'unhealthy', error: error || 'Unknown error' };
-    }
   }
 
   async #performOperation(
@@ -83,6 +84,9 @@ export class ProxyService {
       'X-user-role': userInfo?.role || '',
       'X-user-email': userInfo?.email || '',
     };
+    //pega os headers originais e adiciona informações do usuário,
+    // como ID, função e email, para serem enviados na requisição ao serviço de destino.
+
     const response = await firstValueFrom(
       this.httpService.request({
         method: method?.toLocaleLowerCase() as HttpMethod,
@@ -90,22 +94,26 @@ export class ProxyService {
         data,
         headers: enhancedHeaders,
       }),
+      // faz a requisição HTTP para o serviço de destino usando o método, 
+      // URL, dados e cabeçalhos fornecidos, e aguarda a resposta.
     );
 
     if (method?.toLowerCase() === 'get') {
+      //se o método for GET, armazena a resposta em cache para futuras requisições
       this.cacheFallbackService.setCachedData(`${serviceName}-${method}-${url}`, response.data);
     }
     return response.data;
+    //retorna os dados da resposta da requisição HTTP ao serviço de destino.
   }
 
   #createServiceFallback(serviceName: string, method: string, url: string) {
     switch (serviceName) {
-      case 'user':
+      case ProxyServiceNameCase.user:
         if (url.includes('/auth/login')) {
           return this.defaultfallbackService.createErrorFallback(serviceName, 'Authentication service unavailable');
         }
         return this.defaultfallbackService.createErrorFallback('user', 'User service unavailable');
-      case 'product':
+      case ProxyServiceNameCase.product:
         if (method.toLowerCase() === 'get') {
           return this.cacheFallbackService.createCacheFallback(`products-${url}`, {
             products: [],
@@ -115,11 +123,12 @@ export class ProxyService {
           });
         }
         return this.defaultfallbackService.createErrorFallback('product', 'Product service unavailable');
-      case 'checkout':
-      case 'payment':
+      case ProxyServiceNameCase.checkout:
+      case ProxyServiceNameCase.payment:
         return this.defaultfallbackService.createErrorFallback(serviceName, `${serviceName} service unavailable`);
       default:
         return this.defaultfallbackService.createErrorFallback(serviceName, 'service unavailable');
     }
   }
+
 }
