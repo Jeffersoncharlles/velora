@@ -11,7 +11,7 @@ import { EventsModule } from './domain/events/events.module';
       isGlobal: true,
     }),
     TypeOrmModule.forRoot(databaseConfig),
-    EventsModule
+    EventsModule,
   ],
   controllers: [],
   providers: [],

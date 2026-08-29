@@ -130,11 +130,11 @@ export class RabbitmqService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  async subcribeToQueue(
+  async subcribeToQueue<TMessage = unknown>(
     queueName: string,
     exchange: string,
     routingKey: string,
-    callback: (message: unknown) => void,
+    callback: (message: TMessage) => void,
   ): Promise<void> {
     try {
       if (!this.#channel) {
@@ -162,7 +162,7 @@ export class RabbitmqService implements OnModuleInit, OnModuleDestroy {
       await this.#channel.consume(queueName, async (msg) => {
         //verifica se a mensagem recebida não é nula antes de processá-la
         if (msg) {
-          const message: unknown = JSON.parse(msg.content.toString());
+          const message: TMessage = JSON.parse(msg.content.toString());
           this.logger.log(
             `✅ Received message from "${queueName}": ${JSON.stringify(message)}`,
           );
