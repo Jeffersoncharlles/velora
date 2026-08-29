@@ -1,11 +1,15 @@
 import { Injectable, Logger,  OnModuleInit } from '@nestjs/common';
 import  { PaymentQueueService } from '../payment-queue/payment-queue.service';
 import type { PaymentOrderMessage } from '../payment-queue.interface';
+import  { RabbitmqService } from '../rabbitmq/rabbitmq.service';
 
 @Injectable()
 export class PaymentConsumerService implements OnModuleInit {
   private readonly logger = new Logger(PaymentConsumerService.name);
-  constructor(private readonly paymentQueueService: PaymentQueueService) {}
+  constructor(
+    private readonly paymentQueueService: PaymentQueueService,
+    private readonly rabbitmqService: RabbitmqService,
+  ) {}
 
   async onModuleInit() {
     this.logger.log(`🚀 Starting Payment Consumer Service`);
@@ -15,6 +19,11 @@ export class PaymentConsumerService implements OnModuleInit {
   async #startConsuming() {
     try {
       this.logger.log(`👂 Starting to consume payment orders from queue`);
+      const isConnected = await this.rabbitmqService.waitForConnection();
+      if (!isConnected) {
+        this.logger.error('❌ Failed to establish connection to RabbitMQ after multiple attempts');
+        return;
+      }
 
       //registrar callback para o processar cada mensagem recebida da fila de pagamentos
       // O bind(this) é necessário para garantir que o contexto do 'this'

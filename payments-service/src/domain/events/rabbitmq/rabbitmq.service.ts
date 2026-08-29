@@ -78,6 +78,22 @@ export class RabbitmqService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+   async waitForConnection(maxAttempts= 5, delayMs = 500): Promise<boolean> {
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      if (this.#channel) {
+        return true;
+      }
+      this.logger.warn(
+        `⏳Waiting for RabbitMQ connection... (Attempt ${attempt}/${maxAttempts})`,
+      );
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+    this.logger.error(
+      `❌ RabbitMQ connection could not be established after ${maxAttempts} attempts.`,
+    );
+    return false;
+  }
+
   getChannel(): rabbitmq.Channel | null {
     return this.#channel;
   }
@@ -193,6 +209,8 @@ export class RabbitmqService implements OnModuleInit, OnModuleDestroy {
       this.logger.error('❌ Failed to subscribe to queue:', error);
     }
   }
+
+ 
 }
 // essa conexao e literamente conexao tcp,
 //  entao se o rabbitmq estiver rodando em outro container,
