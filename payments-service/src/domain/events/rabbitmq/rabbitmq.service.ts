@@ -1,0 +1,205 @@
+import {
+  Injectable,
+  Logger,
+  OnModuleDestroy,
+  OnModuleInit,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import * as rabbitmq from 'amqplib';
+
+@Injectable()
+export class RabbitmqService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(RabbitmqService.name);
+  #connection: rabbitmq.ChannelModel | null = null;
+  #channel: rabbitmq.Channel | null = null;
+  constructor(private configService: ConfigService) {}
+
+  async onModuleInit() {
+    // lifeclye hook to initialize the RabbitMQ connection and set up any necessary configurations or consumers.
+    await this.#connect();
+  }
+  async onModuleDestroy() {
+    // lifeclye hook to destroy the RabbitMQ connection and set up any necessary configurations or consumers.
+    await this.#disconnect();
+  }
+
+  async #connect() {
+    try {
+      const rabbitmqUrl = this.configService.get<string>(
+        'RABBITMQ_URL',
+        'amqp://admin:admin@localhost:5672', //default value if not set in environment variables
+      );
+      this.#connection = await rabbitmq.connect(rabbitmqUrl);
+      this.#channel = await this.#connection.createChannel();
+
+      this.logger.log('✅ Connected to RabbitMQ successfully');
+
+      // event listeners para monitorar o estado da conexão e do canal,
+      // registrando mensagens de log apropriadas para erros e fechamento.
+      this.#channel.on('error', (err) => {
+        this.logger.error('❌ RabbitMQ channel error', err);
+      });
+
+      this.#channel.on('close', () => {
+        this.logger.warn('⚠️ RabbitMQ channel closed');
+      });
+
+      this.#connection.on('blocked', (reason) => {
+        this.logger.error('⚠️  RabbitMQ connection blocked', reason);
+      });
+
+      this.#connection.on('unblocked', () => {
+        this.logger.log('✅ RabbitMQ connection unblocked');
+      });
+    } catch (error) {
+      this.logger.error(
+        '⚠️ Failed to connect to RabbitMQ, continuing without message queue:',
+        error,
+      );
+    }
+  }
+
+  async #disconnect() {
+    try {
+      //fechar canal primeiro
+      if (this.#channel) {
+        await this.#channel.close();
+        this.logger.log('✅ RabbitMQ channel closed successfully');
+      }
+      //Depois fechar a conexão
+      if (this.#connection) {
+        await this.#connection.close();
+        this.logger.log('✅ RabbitMQ connection closed successfully');
+      }
+      this.#channel = null;
+      this.#connection = null;
+    } catch (error) {
+      this.logger.error('❌ Failed to disconnect from RabbitMQ:', error);
+    }
+  }
+
+  getChannel(): rabbitmq.Channel | null {
+    return this.#channel;
+  }
+
+  getConnection(): rabbitmq.ChannelModel | null {
+    return this.#connection;
+  }
+
+  async publishMessage<T>(
+    exchange: string,
+    routingKey: string,
+    message: T = undefined as unknown as T,
+  ): Promise<void> {
+    try {
+      if (!this.#channel) {
+        this.logger.error('❌ RabbitMQ channel is not initialized');
+        return;
+      }
+
+      //topic permite que as mensagens sejam roteadas para filas com base em padrões de chave de roteamento,
+      // durable garante que a troca sobreviva a reinicializações do servidor RabbitMQ, mantendo as mensagens persistentes.
+      await this.#channel.assertExchange(exchange, 'topic', { durable: true });
+
+      const messageBuffer = Buffer.from(JSON.stringify(message)); // converter para binario para envio
+
+      const published = this.#channel.publish(
+        exchange,
+        routingKey,
+        messageBuffer,
+        {
+          persistent: true, //sobrevive ao restart do RabbitMQ, garantindo que a mensagem não seja perdida em caso de falha do servidor.
+          timestamp: Date.now(), //permitindo rastrear quando a mensagem foi publicada.
+          contentType: 'application/json',
+        },
+      );
+
+      if (!published) {
+        this.logger.warn(
+          '⚠️ Message was not published to the queue, the buffer might be full',
+        );
+        throw new Error(
+          'Message was not published to the queue, the buffer might be full',
+        );
+      }
+
+      this.logger.log(`✅ Message published to "${exchange}:${routingKey}"`);
+      this.logger.debug(`Message content: ${JSON.stringify(message)}`);
+    } catch (error) {
+      this.logger.error('❌ Failed to publish message to queue:', error);
+    }
+  }
+
+  async subcribeToQueue(
+    queueName: string,
+    exchange: string,
+    routingKey: string,
+    callback: (message: unknown) => void,
+  ): Promise<void> {
+    try {
+      if (!this.#channel) {
+        this.logger.error('❌ RabbitMQ channel is not initialized');
+        return;
+      }
+
+      // assert the exchange
+      await this.#channel.assertExchange(exchange, 'topic', { durable: true });
+
+      // assert the queue
+      await this.#channel.assertQueue(queueName, {
+        durable: true,
+        arguments: {
+          'x-message-ttl': 60000, // 60 segundos
+          'x-max-length': 10000, // Limite de 10k mensagens na fila
+        },
+      });
+
+      // garantir que a fila está vinculada à troca com a chave de roteamento especificada
+      await this.#channel.bindQueue(queueName, exchange, routingKey);
+
+      await this.#channel.prefetch(1); //garante que o consumidor receba apenas uma mensagem por vez, evitando sobrecarga.
+
+      await this.#channel.consume(queueName, async (msg) => {
+        //verifica se a mensagem recebida não é nula antes de processá-la
+        if (msg) {
+          const message: unknown = JSON.parse(msg.content.toString());
+          this.logger.log(
+            `✅ Received message from "${queueName}": ${JSON.stringify(message)}`,
+          );
+          try {
+            await callback(message);
+            this.#channel?.ack(msg); //peguei a msg e confirmei que foi processada com sucesso, removendo-a da fila.
+            this.logger.log(
+              `✅ Acknowledged message from "${queueName}": ${JSON.stringify(
+                message,
+              )}`,
+            );
+          } catch (error) {
+            this.logger.error(
+              `❌ Error processing message from "${queueName}":`,
+              error,
+            );
+            this.#channel?.nack(msg, false, false);
+            //rejeita a mensagem e não a reencaminha para a fila, evitando que seja processada novamente.
+            // TODO: dead letter queue (DLQ)
+          }
+        }
+      });
+
+      this.logger.log(
+        `✅ Subscribed to queue "${queueName}" with exchange "${exchange}" and routing key "${routingKey}"`,
+      );
+    } catch (error) {
+      this.logger.error('❌ Failed to subscribe to queue:', error);
+    }
+  }
+}
+// essa conexao e literamente conexao tcp,
+//  entao se o rabbitmq estiver rodando em outro container,
+// vc precisa expor a porta 5672 do container do rabbitmq para o host,
+// e depois acessar o rabbitmq pelo ip do host ou pelo nome do container, dependendo da sua rede.
+
+// o channel é o que vc vai usar para publicar e consumir mensagens,
+//  e vc pode ter multiplos channels na mesma conexao,
+//  mas cada channel é independente, entao se um channel der erro,
+//  os outros channels continuam funcionando normalmente.
