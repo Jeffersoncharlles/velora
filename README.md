@@ -1,12 +1,16 @@
 # Velora
 
-> API Gateway do ecossistema de marketplace Velora, construído em NestJS e preparado para integrar servicos independentes.
+> Ecossistema de marketplace Velora, composto por API Gateway, Checkout Service e infraestrutura de mensageria com RabbitMQ.
 
 ## Estado do repositório
 
-Este repositório contem atualmente apenas o [`api-gateway`](./api-gateway). O gateway ja disponibiliza endpoints de disponibilidade e autenticacao, documentacao OpenAPI e uma camada de comunicacao HTTP para os servicos internos.
+Este repositorio contem os seguintes componentes:
 
-Os servicos de usuarios, produtos, checkout e pagamentos, assim como o RabbitMQ, fazem parte da arquitetura prevista, mas nao estao implementados neste repositorio. Para que login, cadastro e verificacoes de saude remotas funcionem, seus respectivos servicos precisam estar acessiveis nos enderecos configurados.
+- [`api-gateway`](./api-gateway): ponto de entrada HTTP, autenticacao e integracao com servicos internos.
+- [`checkout-service`](./checkout-service): servico NestJS que inicializa a integracao de eventos com RabbitMQ.
+- [`messaging-service`](./messaging-service): infraestrutura local do RabbitMQ via Docker Compose.
+
+Os servicos de usuarios, produtos e pagamentos continuam externos ao repositorio. Para que login, cadastro e verificacoes de saude remotas funcionem, seus respectivos servicos precisam estar acessiveis nos enderecos configurados.
 
 ## Arquitetura
 
@@ -15,11 +19,11 @@ flowchart TB
     Client[Cliente ou aplicacao] --> Gateway[API Gateway :3005]
     Gateway --> Users[Users Service]
     Gateway -. preparado para integracao .-> Products[Products Service]
-    Gateway -. preparado para integracao .-> Checkout[Checkout Service]
+    Gateway --> Checkout[Checkout Service :3003]
     Gateway -. preparado para integracao .-> Payments[Payments Service]
 
-    Checkout -. arquitetura planejada .-> Broker[RabbitMQ]
-    Payments -. arquitetura planejada .-> Broker
+    Checkout --> Broker[RabbitMQ :5672]
+    Payments -. integracao futura .-> Broker
 ```
 
 | Componente | Estado | Responsabilidade |
@@ -27,9 +31,9 @@ flowchart TB
 | API Gateway | Implementado | Entrada HTTP, autenticacao, documentacao, politicas de borda e integracao HTTP. |
 | Users Service | Externo | Recebe login, cadastro e validacao de sessao. |
 | Products Service | Externo | Catalogo e produtos. |
-| Checkout Service | Planejado | Carrinho e criacao de pedidos. |
+| Checkout Service | Em desenvolvimento | Inicializa a conexao com RabbitMQ e disponibiliza uma interface para publicar eventos. Ainda nao expoe rotas de checkout. |
 | Payments Service | Planejado | Processamento de pagamentos. |
-| RabbitMQ | Planejado | Comunicacao assincrona orientada a eventos. |
+| RabbitMQ | Implementado para desenvolvimento local | Comunicacao assincrona orientada a eventos, executada com Docker Compose. |
 
 ## Recursos implementados
 
@@ -42,11 +46,14 @@ flowchart TB
 - Helmet, CORS configuravel, logs de requisicao e rate limiting global.
 - DTOs de autenticacao com validacao de e-mail e senha de pelo menos seis caracteres.
 - Guardas, decorators e estrategia JWT disponiveis para uso por rotas protegidas futuras.
+- Checkout Service com validacao global de payloads, CORS e conexao tolerante a falhas com RabbitMQ.
+- Publicacao de mensagens persistentes em exchanges RabbitMQ do tipo `topic`.
 
 ## Tecnologias
 
 - Node.js 20+
 - TypeScript e NestJS 11
+- TypeScript e NestJS 12 no Checkout Service
 - pnpm
 - Passport e JWT
 - Swagger / OpenAPI
@@ -54,6 +61,8 @@ flowchart TB
 - Zod, `class-validator` e `class-transformer`
 - Helmet, CORS e `@nestjs/throttler`
 - Jest e Biome
+- Vitest, TypeORM, PostgreSQL e RabbitMQ
+- Docker Compose
 
 ## Resiliencia e observabilidade
 
@@ -72,9 +81,30 @@ O gateway possui componentes comuns para lidar com indisponibilidade de dependen
 
 - Node.js 20 ou superior
 - pnpm
+- Docker Engine com Docker Compose v2
 - Um Users Service acessivel, caso queira testar `/auth/login` ou `/auth/register`
 
-### Instalacao
+### 1. Inicie o RabbitMQ
+
+```bash
+cd messaging-service
+docker compose up -d
+```
+
+O broker AMQP fica disponivel em `amqp://admin:admin@localhost:5672` e o painel de gerenciamento em `http://localhost:15672`.
+
+### 2. Inicie o Checkout Service
+
+```bash
+cd checkout-service
+pnpm install
+cp .env.sample .env
+pnpm start:dev
+```
+
+O servico e iniciado em `http://localhost:3003`. Configure as variaveis de banco de dados e servicos externos no `.env` antes de adicionar fluxos de checkout que dependam delas.
+
+### 3. Inicie o API Gateway
 
 ```bash
 cd api-gateway
@@ -135,14 +165,21 @@ pnpm test:e2e   # testes de integracao
 pnpm build      # compilacao de producao
 ```
 
-Na varredura de agosto de 2026, `pnpm check` reportou 41 erros de estilo/importacao. `pnpm build` foi concluido com sucesso. Os testes unitarios falham por caminhos de guardas inexistentes e mocks ausentes para dependencias de autenticacao; o teste e2e falha porque o alias `@/` nao esta configurado no Jest e2e.
+No diretorio `checkout-service`, execute:
+
+```bash
+pnpm lint       # analise estatica com Oxlint
+pnpm test       # testes unitarios com Vitest
+pnpm test:e2e   # testes de integracao com Vitest
+pnpm build      # compilacao de producao
+```
 
 ## Estrutura
 
 ```text
 velora/
 ├── README.md
-└── api-gateway/
+├── api-gateway/
     ├── src/
     │   ├── config/                 # CORS, Helmet, Swagger e destinos dos servicos
     │   ├── domain/
@@ -156,13 +193,25 @@ velora/
     ├── test/                       # testes e2e
     ├── .env.sample
     └── package.json
+├── checkout-service/
+│   ├── src/
+│   │   ├── domain/events/           # abstracoes e integracao RabbitMQ
+│   │   ├── config/                  # configuracao de banco de dados
+│   │   ├── app.module.ts
+│   │   └── main.ts
+│   ├── .env.sample
+│   └── package.json
+└── messaging-service/
+    ├── docker-compose.yml           # RabbitMQ com painel de gerenciamento
+    └── README.md
 ```
 
 ## Proximos passos arquiteturais
 
-- Implementar os servicos de dominio em repositorios ou pacotes independentes.
+- Implementar os fluxos HTTP e regras de negocio de checkout.
+- Implementar os servicos de usuarios, produtos e pagamentos em repositorios ou pacotes independentes.
 - Expor rotas de proxy para catalogo, checkout e pagamentos conforme seus contratos forem definidos.
-- Formalizar contratos de eventos e integrar RabbitMQ para fluxos assincronos.
+- Formalizar contratos de eventos e conectar produtores e consumidores aos fluxos de checkout e pagamento.
 - Aplicar os guardas JWT, sessao e papeis nas rotas que exigirem autenticacao.
 - Corrigir os diagnosticos do Biome e ampliar os testes de comportamento e integracao.
 
