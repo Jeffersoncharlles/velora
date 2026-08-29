@@ -10,4 +10,9 @@ export interface PaymentOrderMessage {
   paymentMethod: string;
   description?: string; // Description of the payment order
   createdAt?: Date;
+  metadata?: {
+    service: string; // Name of the service publishing the message
+    version: string; // Version of the service
+    timestamp: string; // Timestamp of when the message was published
+  };
 }

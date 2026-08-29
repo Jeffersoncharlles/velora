@@ -86,10 +86,10 @@ export class RabbitmqService implements OnModuleInit, OnModuleDestroy {
     return this.#connection;
   }
 
-  async publishToQueue(
+  async publishMessage<T>(
     exchange: string,
     routingKey: string,
-    message: unknown,
+    message: T = undefined as unknown as T,
   ): Promise<void> {
     try {
       if (!this.#channel) {
