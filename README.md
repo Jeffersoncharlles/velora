@@ -36,6 +36,7 @@ flowchart TB
 - Swagger/OpenAPI em `/api`.
 - Login e cadastro encaminhados ao Users Service.
 - Cliente HTTP reutilizavel para encaminhar requisicoes e propagar `X-user-id`, `X-user-role` e `X-user-email` quando houver contexto de usuario.
+- Circuit breaker e estrategias de fallback para limitar falhas em dependencias externas.
 - Endpoint de saude do gateway com verificacao remota de usuarios, produtos e pedidos.
 - Validacao global de payloads: propriedades fora dos DTOs sao rejeitadas.
 - Helmet, CORS configuravel, logs de requisicao e rate limiting global.
@@ -53,6 +54,17 @@ flowchart TB
 - Zod, `class-validator` e `class-transformer`
 - Helmet, CORS e `@nestjs/throttler`
 - Jest e Biome
+
+## Resiliencia e observabilidade
+
+O gateway possui componentes comuns para lidar com indisponibilidade de dependencias e consultar seu estado de saude:
+
+- [Circuit Breaker](./api-gateway/docs/circuit-breaker.md): limita chamadas a dependencias que falham repetidamente.
+- [Fallback](./api-gateway/docs/fallback.md): define respostas alternativas, incluindo cache em memoria e respostas padrao.
+- [Retry](./api-gateway/docs/retry.md): repete operações assíncronas com backoff exponencial e jitter.
+- [Timeout](./api-gateway/docs/timeout.md): limita o tempo de espera das chamadas remotas.
+- [Health Check](./api-gateway/docs/health.md): consulta o endpoint `/health` dos servicos configurados e mantem o ultimo resultado em memoria.
+- [Proxy Service](./api-gateway/docs/proxy.md): descreve o encaminhamento de requisições, propagação de contexto e composição das camadas de resiliência.
 
 ## Como executar
 
