@@ -78,7 +78,7 @@ export class RabbitmqService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-   async waitForConnection(maxAttempts= 5, delayMs = 500): Promise<boolean> {
+  async waitForConnection(maxAttempts = 5, delayMs = 500): Promise<boolean> {
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       if (this.#channel) {
         return true;
@@ -158,37 +158,50 @@ export class RabbitmqService implements OnModuleInit, OnModuleDestroy {
         return;
       }
 
-      // assert the exchange
+      // criando a troca principal com o tipo 'topic' e durável, garantindo que sobreviva a reinicializações do servidor RabbitMQ.
       await this.#channel.assertExchange(exchange, 'topic', { durable: true });
 
-      // assert the queue
-      await this.#channel.assertQueue(queueName, {
+      // criando a troca de dead letter e a fila de dead letter
+      const dlxExchange = await this.#dlxExchange(exchange);
+
+      // criando a fila de dead letter e vinculando-a à troca de dead letter
+      const dlqName = await this.#dlqName(queueName);
+
+      // criando a chave de roteamento para a fila de dead letter
+      const routingKeyDlq = `${routingKey}.dlq`;
+
+      // vinculando a fila à troca de dead letter
+      await this.#channel.bindQueue(dlqName, dlxExchange, routingKeyDlq);
+
+      // criando a fila principal com as configurações de dead letter
+      const queue = await this.#channel.assertQueue(queueName, {
         durable: true,
         arguments: {
-          'x-message-ttl': 60000, // 60 segundos
+          'x-message-ttl': 86400000, // 24 horas
           'x-max-length': 10000, // Limite de 10k mensagens na fila
+          'x-dead-letter-exchange': dlxExchange, // especificando a troca de dead letter
+          'x-dead-letter-routing-key': routingKeyDlq, // especificando a chave de roteamento para a troca de dead letter
         },
       });
 
       // garantir que a fila está vinculada à troca com a chave de roteamento especificada
-      await this.#channel.bindQueue(queueName, exchange, routingKey);
-
-      await this.#channel.prefetch(1); //garante que o consumidor receba apenas uma mensagem por vez, evitando sobrecarga.
+      await this.#channel.bindQueue(queue.queue, exchange, routingKey);
+      await this.#channel.prefetch(1);
+      //garante que o consumidor receba apenas uma mensagem por vez, evitando sobrecarga.
 
       await this.#channel.consume(queueName, async (msg) => {
         //verifica se a mensagem recebida não é nula antes de processá-la
         if (msg) {
-          const message: TMessage = JSON.parse(msg.content.toString());
-          this.logger.log(
-            `✅ Received message from "${queueName}": ${JSON.stringify(message)}`,
-          );
           try {
+            const message: TMessage = JSON.parse(msg.content.toString());
+            this.logger.log(`📨 Received message from queue: "${queueName}"`);
+            this.logger.debug(`Message content: ${JSON.stringify(message)}`);
+
             await callback(message);
+
             this.#channel?.ack(msg); //peguei a msg e confirmei que foi processada com sucesso, removendo-a da fila.
             this.logger.log(
-              `✅ Acknowledged message from "${queueName}": ${JSON.stringify(
-                message,
-              )}`,
+              `✅ Message processed successfully from queue:"${queueName}"`,
             );
           } catch (error) {
             this.logger.error(
@@ -196,8 +209,11 @@ export class RabbitmqService implements OnModuleInit, OnModuleDestroy {
               error,
             );
             this.#channel?.nack(msg, false, false);
-            //rejeita a mensagem e não a reencaminha para a fila, evitando que seja processada novamente.
-            // TODO: dead letter queue (DLQ)
+            this.logger.warn(`⚠️ Message sent to DLQ: "${dlqName}"`);
+            // nack rejeita a mensagem,
+            //  e o terceiro parâmetro 'false'
+            // indica que a mensagem não deve ser reencaminhada para a fila,
+            //  evitando reprocessamento de mensagens com erro.
           }
         }
       });
@@ -210,7 +226,32 @@ export class RabbitmqService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
- 
+  async #dlxExchange(exchange: string): Promise<string> {
+    const dlxExchange = `${exchange}.dlx`; //criando a troca de dead letter
+    if (!this.#channel) {
+      this.logger.error('❌ RabbitMQ channel is not initialized');
+      return dlxExchange;
+    }
+    await this.#channel.assertExchange(dlxExchange, 'topic', {
+      durable: true,
+    }); //criando a troca de dead letter
+    return dlxExchange;
+  }
+
+  async #dlqName(queueName: string): Promise<string> {
+    const dlqName = `${queueName}.dlq`;
+    if (!this.#channel) {
+      this.logger.error('❌ RabbitMQ channel is not initialized');
+      return dlqName;
+    }
+    await this.#channel.assertQueue(dlqName, {
+      durable: true,
+      arguments: {
+        'x-message-ttl': 604800000, // 7 dias
+      },
+    }); //criando a fila
+    return dlqName;
+  }
 }
 // essa conexao e literamente conexao tcp,
 //  entao se o rabbitmq estiver rodando em outro container,

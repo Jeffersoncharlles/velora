@@ -86,7 +86,7 @@ export class RabbitmqService implements OnModuleInit, OnModuleDestroy {
     return this.#connection;
   }
 
-   async waitForConnection(maxAttempts= 5, delayMs = 500): Promise<boolean> {
+  async waitForConnection(maxAttempts = 5, delayMs = 500): Promise<boolean> {
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       if (this.#channel) {
         return true;

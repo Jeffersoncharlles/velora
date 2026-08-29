@@ -3,18 +3,18 @@ services:
     image: postgres:15.3-alpine
     container_name: payments-db
     environment:
-      POSTGRES_DB: ${DB_DATABASE}
-      POSTGRES_USER: ${DB_USERNAME}
-      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: payments_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
     ports:
-      - '5432:5432'
+      - '5434:5432'
     volumes:
-      - checkout-db-data:/var/lib/postgresql/data
+      - payments-db-data:/var/lib/postgresql/data
     networks:
-      - checkout-network
+      - payments-network
 
 volumes:
-  checkout-db-data:
+  payments-db-data:
 networks:
-  checkout-network:
+  payments-network:
     driver: bridge

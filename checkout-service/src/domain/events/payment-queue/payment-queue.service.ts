@@ -6,11 +6,11 @@ import type { PaymentOrderMessage } from '../payment-queue.interface';
 export class PaymentQueueService {
   private readonly logger = new Logger(PaymentQueueService.name);
   #ROUTING_KEY = 'payment.order';
-  #EXCHANGE = 'payment';
+  #EXCHANGE = 'payments';
 
   constructor(private readonly rabbitMqService: RabbitmqService) {}
 
-  async #publishPaymentOrder(message: PaymentOrderMessage): Promise<void> {
+  async publishPaymentOrder(message: PaymentOrderMessage): Promise<void> {
     this.logger.log(
       `📨 Publishing payment order for orderId: ${message.orderId}`,
     );
@@ -53,37 +53,39 @@ export class PaymentQueueService {
   }
 
   #validatePaymentOrder(paymentOrder: PaymentOrderMessage): boolean {
-    if(!paymentOrder.orderId){
+    if (!paymentOrder.orderId) {
       this.logger.error('❌ Validation failed: orderId is missing');
       return false;
     }
 
-    if(!paymentOrder.userId){
+    if (!paymentOrder.userId) {
       this.logger.error('❌ Validation failed: userId is missing');
       return false;
     }
 
-    if(paymentOrder.amount || paymentOrder.amount <= 0){
+    if (paymentOrder.amount || paymentOrder.amount <= 0) {
       this.logger.error('❌ Validation failed: invalid amount');
       return false;
     }
 
-    if(!paymentOrder.items || paymentOrder.items.length === 0){
+    if (!paymentOrder.items || paymentOrder.items.length === 0) {
       this.logger.error('❌ Validation failed: no items');
       return false;
     }
-    
+
     return true;
   }
 
   async publishPaymentOrderSafe(message: PaymentOrderMessage): Promise<void> {
-    //valida antes de publicar 
-    if(!this.#validatePaymentOrder(message)){
-      this.logger.error(`❌ Payment order validation: ${JSON.stringify(message)}`);
+    //valida antes de publicar
+    if (!this.#validatePaymentOrder(message)) {
+      this.logger.error(
+        `❌ Payment order validation: ${JSON.stringify(message)}`,
+      );
       return;
     }
 
     //publicar se valido
-    await this.#publishPaymentOrder(message);
+    await this.publishPaymentOrder(message);
   }
 }

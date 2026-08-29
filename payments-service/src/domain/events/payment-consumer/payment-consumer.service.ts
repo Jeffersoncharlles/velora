@@ -1,7 +1,7 @@
-import { Injectable, Logger,  OnModuleInit } from '@nestjs/common';
-import  { PaymentQueueService } from '../payment-queue/payment-queue.service';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { PaymentQueueService } from '../payment-queue/payment-queue.service';
 import type { PaymentOrderMessage } from '../payment-queue.interface';
-import  { RabbitmqService } from '../rabbitmq/rabbitmq.service';
+import { RabbitmqService } from '../rabbitmq/rabbitmq.service';
 
 @Injectable()
 export class PaymentConsumerService implements OnModuleInit {
@@ -21,7 +21,9 @@ export class PaymentConsumerService implements OnModuleInit {
       this.logger.log(`👂 Starting to consume payment orders from queue`);
       const isConnected = await this.rabbitmqService.waitForConnection();
       if (!isConnected) {
-        this.logger.error('❌ Failed to establish connection to RabbitMQ after multiple attempts');
+        this.logger.error(
+          '❌ Failed to establish connection to RabbitMQ after multiple attempts',
+        );
         return;
       }
 
@@ -52,15 +54,16 @@ export class PaymentConsumerService implements OnModuleInit {
       if (!this.#validateMessage(msg)) {
         this.logger.error(`❌ Invalid payment message received`);
         // Rejeitamos a mensagem para nao ficar reprocessando
-        return;
+        throw new Error('Invalid payment message');
       }
 
       // TODO: Processar pagamento chamando o gateway de pagamento externo
       this.logger.log(`💳 Payment order received and validated`);
-
     } catch (error) {
       this.logger.error('❌ Error processing payment order:', error);
-      throw error
+
+      //IMPORTANTE: Relancamos o erro para que o RabbitMQ fazer NACK
+      throw error;
     }
   }
 

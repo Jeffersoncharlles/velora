@@ -10,7 +10,9 @@ export class PaymentQueueService {
 
   constructor(private readonly rabbitmqService: RabbitmqService) {}
 
-  async consumePaymentOrders<TMessage = unknown>(callback: (msg: TMessage) => void) {
+  async consumePaymentOrders<TMessage = unknown>(
+    callback: (msg: TMessage) => void,
+  ) {
     this.logger.log(`📡 Setting up payment orders consumer`);
 
     await this.rabbitmqService.subcribeToQueue(
