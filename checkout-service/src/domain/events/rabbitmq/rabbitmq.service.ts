@@ -86,6 +86,22 @@ export class RabbitmqService implements OnModuleInit, OnModuleDestroy {
     return this.#connection;
   }
 
+  async waitForConnection(maxAttempts = 5, delayMs = 500): Promise<boolean> {
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      if (this.#channel) {
+        return true;
+      }
+      this.logger.warn(
+        `⏳Waiting for RabbitMQ connection... (Attempt ${attempt}/${maxAttempts})`,
+      );
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+    this.logger.error(
+      `❌ RabbitMQ connection could not be established after ${maxAttempts} attempts.`,
+    );
+    return false;
+  }
+
   async publishMessage<T>(
     exchange: string,
     routingKey: string,
