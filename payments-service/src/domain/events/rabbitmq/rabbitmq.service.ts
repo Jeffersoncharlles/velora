@@ -216,7 +216,7 @@ export class RabbitmqService implements OnModuleInit, OnModuleDestroy {
 
       //garante que o consumidor receba apenas uma mensagem por vez, evitando sobrecarga.
       await this.#channel.prefetch(1);
-     
+
       await this.#channel.consume(queueName, async (msg) => {
         //verifica se a mensagem recebida não é nula antes de processá-la
         if (msg) {
@@ -233,7 +233,7 @@ export class RabbitmqService implements OnModuleInit, OnModuleDestroy {
             await callback(message);
 
             //peguei a msg e confirmei que foi processada com sucesso, removendo-a da fila.
-            this.#channel?.ack(msg); 
+            this.#channel?.ack(msg);
             this.logger.log(
               `✅ Message processed successfully from queue:"${queueName}"`,
             );
@@ -247,9 +247,8 @@ export class RabbitmqService implements OnModuleInit, OnModuleDestroy {
                 })` + ` Retrying in ${options.retryDelayMs / 1000}s...`,
               );
               //rejeita a mensagem e envia para a fila de retry
-              this.#channel?.nack(msg, false, false); 
+              this.#channel?.nack(msg, false, false);
             } else {
-
               this.logger.error(
                 `💀 Max retries (${options.maxRetries}) execeeded. Sending to DLQ.`,
               );

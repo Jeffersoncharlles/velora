@@ -1,5 +1,5 @@
 export interface ConsumerMetrics {
-  totalProcessed: number; //Total  de mensagens processadas 
+  totalProcessed: number; //Total  de mensagens processadas
   totalSuccess: number; //Total de mensagens processadas com sucesso
   totalFailed: number; //Total de mensagens que falharam no processamento
   totalRetries: number; //Total de tentativas de reprocessamento

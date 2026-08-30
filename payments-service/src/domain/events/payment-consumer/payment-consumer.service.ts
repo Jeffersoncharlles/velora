@@ -7,10 +7,10 @@ import type { ConsumerMetrics } from './payment-consumer.interface';
 @Injectable()
 export class PaymentConsumerService implements OnModuleInit {
   /*
-  * Metricas de monitoramento do consumidor de pagamentos
-  * Armazena estatiscicas de processamento em memoria
-  * Em producacao, usariamos Prometheus, Datalog, etc.
-  */ 
+   * Metricas de monitoramento do consumidor de pagamentos
+   * Armazena estatiscicas de processamento em memoria
+   * Em producacao, usariamos Prometheus, Datalog, etc.
+   */
   #metrics: ConsumerMetrics = {
     totalProcessed: 0,
     totalSuccess: 0,
@@ -22,11 +22,10 @@ export class PaymentConsumerService implements OnModuleInit {
   };
 
   /**
-   * Acumulador para calcular o tempo médio de processamento 
+   * Acumulador para calcular o tempo médio de processamento
    * Guardamos a soma total para nao armazenar todos os tempos
-   * */ 
+   * */
   #totalProcessingTime = 0;
-
 
   private readonly logger = new Logger(PaymentConsumerService.name);
   constructor(
@@ -131,24 +130,25 @@ export class PaymentConsumerService implements OnModuleInit {
     const processingTimeMs = Date.now() - processingTime;
 
     //Incrementa o total de mensagens processadas
-    this.#metrics.totalProcessed ++;
+    this.#metrics.totalProcessed++;
     this.#metrics.lastProcessed = new Date();
 
     if (success) {
-      this.#metrics.totalSuccess ++;
+      this.#metrics.totalSuccess++;
     } else {
-      this.#metrics.totalFailed ++;
+      this.#metrics.totalFailed++;
     }
 
     // Atualiza o tempo total de processamento
     this.#totalProcessingTime += processingTimeMs;
-    this.#metrics.averageProcessingTime = Math.round(this.#totalProcessingTime / this.#metrics.totalProcessed);
+    this.#metrics.averageProcessingTime = Math.round(
+      this.#totalProcessingTime / this.#metrics.totalProcessed,
+    );
 
     //Log de metricas a cada 10 mensagens processadas (ou 100 em produção)
-    if(this.#metrics.totalProcessed % 10 === 0) {
-      this.#logMetricsSummay()
+    if (this.#metrics.totalProcessed % 10 === 0) {
+      this.#logMetricsSummay();
     }
-    
   }
 
   incrementRetriesCount(): void {
@@ -156,21 +156,28 @@ export class PaymentConsumerService implements OnModuleInit {
   }
 
   #logMetricsSummay(): void {
-    const successRate = this.#metrics.totalProcessed > 0 
-    ? ((this.#metrics.totalSuccess / this.#metrics.totalProcessed) * 100).toFixed(2) : '0';
+    const successRate =
+      this.#metrics.totalProcessed > 0
+        ? (
+            (this.#metrics.totalSuccess / this.#metrics.totalProcessed) *
+            100
+          ).toFixed(2)
+        : '0';
 
-    this.logger.log(`📊 ====== Consumer Metrics Summary ======`)
+    this.logger.log(`📊 ====== Consumer Metrics Summary ======`);
     this.logger.log(`  Total Processed: ${this.#metrics.totalProcessed}`);
     this.logger.log(`  Success: ${this.#metrics.totalSuccess}`);
     this.logger.log(`  Failed: ${this.#metrics.totalFailed}`);
     this.logger.log(`  Retries: ${this.#metrics.totalRetries}`);
     this.logger.log(`  Success Rate: ${successRate}%`);
-    this.logger.log(`  Avg Processing Time: ${this.#metrics.averageProcessingTime}ms`);
+    this.logger.log(
+      `  Avg Processing Time: ${this.#metrics.averageProcessingTime}ms`,
+    );
     this.logger.log(`📊 =====================================`);
   }
 
   getMetrics(): ConsumerMetrics {
-    return {...this.#metrics};
+    return { ...this.#metrics };
   }
 
   resetMetrics(): void {
@@ -185,5 +192,5 @@ export class PaymentConsumerService implements OnModuleInit {
     };
     this.#totalProcessingTime = 0;
     this.logger.log(`🔄 Metrics reset`);
-  } 
+  }
 }
