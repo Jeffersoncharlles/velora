@@ -213,9 +213,10 @@ export class RabbitmqService implements OnModuleInit, OnModuleDestroy {
 
       // garantir que a fila está vinculada à troca com a chave de roteamento especificada
       await this.#channel.bindQueue(queue.queue, exchange, routingKey);
-      await this.#channel.prefetch(1);
-      //garante que o consumidor receba apenas uma mensagem por vez, evitando sobrecarga.
 
+      //garante que o consumidor receba apenas uma mensagem por vez, evitando sobrecarga.
+      await this.#channel.prefetch(1);
+     
       await this.#channel.consume(queueName, async (msg) => {
         //verifica se a mensagem recebida não é nula antes de processá-la
         if (msg) {
@@ -231,20 +232,24 @@ export class RabbitmqService implements OnModuleInit, OnModuleDestroy {
 
             await callback(message);
 
-            this.#channel?.ack(msg); //peguei a msg e confirmei que foi processada com sucesso, removendo-a da fila.
+            //peguei a msg e confirmei que foi processada com sucesso, removendo-a da fila.
+            this.#channel?.ack(msg); 
             this.logger.log(
               `✅ Message processed successfully from queue:"${queueName}"`,
             );
           } catch (error) {
             const retryCount = this.#getRetryCount(msg);
+
             if (retryCount < options.maxRetries) {
               this.logger.warn(
                 `⚠️ Processing failed,(attempt ${retryCount + 1}/${
                   options.maxRetries + 1
                 })` + ` Retrying in ${options.retryDelayMs / 1000}s...`,
               );
-              this.#channel?.nack(msg, false, false); //rejeita a mensagem e envia para a fila de retry
+              //rejeita a mensagem e envia para a fila de retry
+              this.#channel?.nack(msg, false, false); 
             } else {
+
               this.logger.error(
                 `💀 Max retries (${options.maxRetries}) execeeded. Sending to DLQ.`,
               );
