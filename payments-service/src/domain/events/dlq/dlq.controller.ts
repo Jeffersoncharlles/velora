@@ -66,7 +66,7 @@ export class DlqController {
         message: `Message ${orderId} sent back to main queue for reprocessing`,
       };
     } catch (error) {
-      if(error instanceof HttpException) throw error;
+      if (error instanceof HttpException) throw error;
       this.logger.error('❌ Error reprocessing DLQ message:', error);
       throw new HttpException(
         'Failed to reprocess DLQ message',
@@ -77,8 +77,9 @@ export class DlqController {
 
   @Delete('messages/:orderId')
   async discardMessage(
-    @Param('orderId') orderId: string,): Promise<{ success: boolean; message: string }> {
-     try {
+    @Param('orderId') orderId: string,
+  ): Promise<{ success: boolean; message: string }> {
+    try {
       const found = await this.dlqService.discardMessage(orderId);
       if (!found) {
         throw new HttpException(
@@ -91,7 +92,7 @@ export class DlqController {
         message: `Message ${orderId} permanently discarded from DLQ`,
       };
     } catch (error) {
-      if(error instanceof HttpException) throw error;
+      if (error instanceof HttpException) throw error;
       this.logger.error('❌ Error reprocessing DLQ message:', error);
       throw new HttpException(
         'Failed to reprocess DLQ message',

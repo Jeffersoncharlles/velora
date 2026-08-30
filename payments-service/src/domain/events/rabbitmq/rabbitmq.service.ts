@@ -151,6 +151,13 @@ export class RabbitmqService implements OnModuleInit, OnModuleDestroy {
     exchange: string,
     routingKey: string,
     callback: (message: TMessage) => void,
+    options: {
+      maxRetries: number; //Maximo de tentativas (padrão 3)
+      retryDelayMs: number; //Delay entre tentativas (padrão 30000ms) 30 segundos
+    } = {
+      maxRetries: 3,
+      retryDelayMs: 30000,
+    },
   ): Promise<void> {
     try {
       if (!this.#channel) {
@@ -160,6 +167,9 @@ export class RabbitmqService implements OnModuleInit, OnModuleDestroy {
 
       // criando a troca principal com o tipo 'topic' e durável, garantindo que sobreviva a reinicializações do servidor RabbitMQ.
       await this.#channel.assertExchange(exchange, 'topic', { durable: true });
+
+      // criando a troca de retry e a fila de retry
+      const retryExchange = await this.#retryExchange(exchange);
 
       // criando a troca de dead letter e a fila de dead letter
       const dlxExchange = await this.#dlxExchange(exchange);
@@ -173,14 +183,31 @@ export class RabbitmqService implements OnModuleInit, OnModuleDestroy {
       // vinculando a fila à troca de dead letter
       await this.#channel.bindQueue(dlqName, dlxExchange, routingKeyDlq);
 
+      // criando a fila de retry e vinculando-a à troca de retry
+      const retryQueueName = await this.#retryQueue(
+        queueName,
+        exchange,
+        routingKey,
+        options.retryDelayMs,
+      );
+
+      const routingKeyRetry = `${routingKey}.retry`;
+
+      //vinculando a fila de retry à troca de retry com a chave de roteamento especificada
+      await this.#channel.bindQueue(
+        retryQueueName,
+        retryExchange,
+        routingKeyRetry,
+      );
+
       // criando a fila principal com as configurações de dead letter
       const queue = await this.#channel.assertQueue(queueName, {
         durable: true,
         arguments: {
           'x-message-ttl': 86400000, // 24 horas
           'x-max-length': 10000, // Limite de 10k mensagens na fila
-          'x-dead-letter-exchange': dlxExchange, // especificando a troca de dead letter
-          'x-dead-letter-routing-key': routingKeyDlq, // especificando a chave de roteamento para a troca de dead letter
+          'x-dead-letter-exchange': retryExchange, // mandar para a fila de retry
+          'x-dead-letter-routing-key': routingKeyRetry, // mandar para a fila de retry com a chave de roteamento especificada
         },
       });
 
@@ -197,6 +224,11 @@ export class RabbitmqService implements OnModuleInit, OnModuleDestroy {
             this.logger.log(`📨 Received message from queue: "${queueName}"`);
             this.logger.debug(`Message content: ${JSON.stringify(message)}`);
 
+            const retryCount = this.#getRetryCount(msg);
+            this.logger.warn(
+              `📨 Message reiceived (attempt ${retryCount + 1}/${options.maxRetries + 1})`,
+            );
+
             await callback(message);
 
             this.#channel?.ack(msg); //peguei a msg e confirmei que foi processada com sucesso, removendo-a da fila.
@@ -204,16 +236,26 @@ export class RabbitmqService implements OnModuleInit, OnModuleDestroy {
               `✅ Message processed successfully from queue:"${queueName}"`,
             );
           } catch (error) {
-            this.logger.error(
-              `❌ Error processing message from "${queueName}":`,
-              error,
-            );
-            this.#channel?.nack(msg, false, false);
-            this.logger.warn(`⚠️ Message sent to DLQ: "${dlqName}"`);
-            // nack rejeita a mensagem,
-            //  e o terceiro parâmetro 'false'
-            // indica que a mensagem não deve ser reencaminhada para a fila,
-            //  evitando reprocessamento de mensagens com erro.
+            const retryCount = this.#getRetryCount(msg);
+            if (retryCount < options.maxRetries) {
+              this.logger.warn(
+                `⚠️ Processing failed,(attempt ${retryCount + 1}/${
+                  options.maxRetries + 1
+                })` + ` Retrying in ${options.retryDelayMs / 1000}s...`,
+              );
+              this.#channel?.nack(msg, false, false); //rejeita a mensagem e envia para a fila de retry
+            } else {
+              this.logger.error(
+                `💀 Max retries (${options.maxRetries}) execeeded. Sending to DLQ.`,
+              );
+              // Publicar diretamente na DLQ (bypass da retry queue)
+              this.#channel?.publish(dlxExchange, routingKeyDlq, msg.content, {
+                persistent: true,
+                headers: msg.properties.headers, //mantendo os headers originais da mensagem, incluindo informações de retry e dead letter.
+              });
+              // remove da fila principal
+              this.#channel?.ack(msg);
+            }
           }
         }
       });
@@ -251,6 +293,58 @@ export class RabbitmqService implements OnModuleInit, OnModuleDestroy {
       },
     }); //criando a fila
     return dlqName;
+  }
+
+  async #retryExchange(exchange: string) {
+    const retryExchange = `${exchange}.retry.dlx`; //criando a troca de retry
+    if (!this.#channel) {
+      this.logger.error('❌ RabbitMQ channel is not initialized');
+      return retryExchange;
+    }
+    await this.#channel.assertExchange(retryExchange, 'topic', {
+      durable: true,
+    }); //criando a troca de retry
+    return retryExchange;
+  }
+
+  async #retryQueue(
+    queueName: string,
+    exchange: string,
+    routingKey: string,
+    retryDelayMs: number = 30000,
+  ): Promise<string> {
+    const retryQueueName = `${queueName}.retry`;
+    if (!this.#channel) {
+      this.logger.error('❌ RabbitMQ channel is not initialized');
+      return retryQueueName;
+    }
+    await this.#channel.assertQueue(retryQueueName, {
+      durable: true,
+      arguments: {
+        'x-message-ttl': retryDelayMs, // tempo de vida da mensagem antes do retry
+        'x-dead-letter-exchange': exchange, // especificando a troca de dead letter
+        'x-dead-letter-routing-key': routingKey, // especificando a chave de roteamento para a troca de dead letter
+      },
+    }); //criando a fila de retry
+    return retryQueueName;
+  }
+
+  #getRetryCount(msg: rabbitmq.ConsumeMessage): number {
+    /**
+     * Extrai o numero de retries do  header x-death da mensagem consumida.
+     * O RabbitMQ adiciona esse header automaticamente quando uma mensagem é rejeitada e enviada para a fila de dead letter.
+     * @returns The retry count.
+     */
+    const xDeathHeader = msg.properties.headers?.['x-death'] as
+      Array<{ count: number; queue: string }> | undefined;
+
+    if (!xDeathHeader || xDeathHeader.length === 0) {
+      return 0;
+    }
+
+    return xDeathHeader
+      .filter((death) => !death.queue.endsWith('.retry'))
+      .reduce((acc, death) => acc + (death.count || 0), 0);
   }
 }
 // essa conexao e literamente conexao tcp,
