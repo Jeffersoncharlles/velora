@@ -55,6 +55,7 @@ export class PaymentConsumerService implements OnModuleInit {
         this.logger.error(`❌ Invalid payment message received`);
         // Rejeitamos a mensagem para nao ficar reprocessando
         throw new Error('Invalid payment message');
+        //necessario se nao tiver o erro ela nao reprocessa a mensagem, mas se tiver o erro ela repassa para o DLQ
       }
 
       // TODO: Processar pagamento chamando o gateway de pagamento externo
