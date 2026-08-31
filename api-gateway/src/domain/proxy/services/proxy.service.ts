@@ -1,12 +1,12 @@
-import { CircuitBreakerService } from '@/common/circuit-breaker/circuit-breaker.service';
-import  { CacheFallbackService } from '@/common/fallback/cache.fallback.service';
-import  { DefaultFallbackService } from '@/common/fallback/default.fallback.service';
-import  { RetryService } from '@/common/retry/retry.service';
-import  { TimeoutService } from '@/common/timeout/timeout.service';
-import { serviceConfig } from '@/config/gateway.config';
 import { HttpService } from '@nestjs/axios';
 import { Injectable, Logger } from '@nestjs/common';
 import { firstValueFrom } from 'rxjs';
+import { CircuitBreakerService } from '@/common/circuit-breaker/circuit-breaker.service';
+import { CacheFallbackService } from '@/common/fallback/cache.fallback.service';
+import { DefaultFallbackService } from '@/common/fallback/default.fallback.service';
+import { RetryService } from '@/common/retry/retry.service';
+import { TimeoutService } from '@/common/timeout/timeout.service';
+import { serviceConfig } from '@/config/gateway.config';
 import { ProxyServiceNameCase } from './proxy.interface';
 
 type HttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH';
@@ -14,6 +14,11 @@ interface UserInfo {
   id: string;
   email: string;
   role: string;
+}
+
+export interface ProxyResponse {
+  data: unknown;
+  status: number;
 }
 
 @Injectable()
@@ -36,29 +41,33 @@ export class ProxyService {
     data?: unknown,
     headers: Record<string, string> = {},
     userInfo?: UserInfo,
-  ) {
+  ): Promise<ProxyResponse> {
     const service = serviceConfig[serviceName];
     const url = `${service.url}${path}`;
 
     this.logger.log(`Proxying request to ${url} with method ${method}`);
 
-    const fallback = this.#createServiceFallback(serviceName, method, url);
+    const fallback = async (): Promise<ProxyResponse> => ({
+      data: await this.#createServiceFallback(serviceName, method, url)(),
+      status: 503,
+    });
 
     //retorna o resultado da operacao com circuit breaker
     //se a operacao falhar, executa a funcao de fallback
     //camada 1: Circuit Breaker
     return this.circutBreakerService.executeWithCircuitBreaker({
       key: `${this.#nameKey}${serviceName}-${method}-${path}`,
-      operation:  async ()=>{
+      operation: async () => {
         //Camada 2: Retry
-        return  await this.retryService.executeWithExponentialBackoff(
+        return await this.retryService.executeWithExponentialBackoff(
           //Camada 3: Timeout
-          async () => await this.timeoutService.executeWithCustomTimeout(
-            // OPERATION
-            async () => await this.#performOperation(serviceName, headers, userInfo, method, data, url),
-            service.timeout//timeout from service config
-          ),
-          4//maxRetries
+          async () =>
+            await this.timeoutService.executeWithCustomTimeout(
+              // OPERATION
+              async () => await this.#performOperation(serviceName, headers, userInfo, method, data, url),
+              service.timeout, //timeout from service config
+            ),
+          4, //maxRetries
         );
       },
       fallback,
@@ -77,7 +86,7 @@ export class ProxyService {
     method?: HttpMethod,
     data?: unknown,
     url?: string,
-  ) {
+  ): Promise<ProxyResponse> {
     const enhancedHeaders = {
       ...headers,
       'X-user-id': userInfo?.id || '',
@@ -93,8 +102,10 @@ export class ProxyService {
         url,
         data,
         headers: enhancedHeaders,
+        // Application errors must preserve the status returned by the upstream.
+        validateStatus: () => true,
       }),
-      // faz a requisição HTTP para o serviço de destino usando o método, 
+      // faz a requisição HTTP para o serviço de destino usando o método,
       // URL, dados e cabeçalhos fornecidos, e aguarda a resposta.
     );
 
@@ -102,7 +113,7 @@ export class ProxyService {
       //se o método for GET, armazena a resposta em cache para futuras requisições
       this.cacheFallbackService.setCachedData(`${serviceName}-${method}-${url}`, response.data);
     }
-    return response.data;
+    return { data: response.data, status: response.status };
     //retorna os dados da resposta da requisição HTTP ao serviço de destino.
   }
 
@@ -130,5 +141,4 @@ export class ProxyService {
         return this.defaultfallbackService.createErrorFallback(serviceName, 'service unavailable');
     }
   }
-
 }

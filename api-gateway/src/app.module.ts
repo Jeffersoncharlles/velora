@@ -1,18 +1,19 @@
-import { Module, type MiddlewareConsumer, type NestModule } from '@nestjs/common';
+import { type MiddlewareConsumer, Module, type NestModule } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
-import { ThrottlerModule } from '@nestjs/throttler';
-import { ProxyModule } from './domain/proxy/proxy.module';
-import { MiddlewareModule } from './middleware/middleware.module';
-import { LoggingMiddleware } from './middleware/logging/logging.middleware';
-import { AuthModule } from './domain/auth/auth.module';
 import { APP_GUARD } from '@nestjs/core';
-import { CustomThrottlerGuard } from './guards/throttler.guard';
-import { HealthModule } from './domain/health/health.module';
-import { HealthCheckModule } from './common/health/health.module';
-import { FallbackModule } from './common/fallback/fallback.module';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { CircuitBreakerModule } from './common/circuit-breaker/circuit-breaker.module';
-import { TimeoutModule } from './common/timeout/timeout.module';
+import { FallbackModule } from './common/fallback/fallback.module';
+import { HealthCheckModule } from './common/health/health.module';
 import { RetryModule } from './common/retry/retry.module';
+import { TimeoutModule } from './common/timeout/timeout.module';
+import { AuthModule } from './domain/auth/auth.module';
+import { HealthModule } from './domain/health/health.module';
+import { ProxyModule } from './domain/proxy/proxy.module';
+import { UsersModule } from './domain/users/users.module';
+import { CustomThrottlerGuard } from './guards/throttler.guard';
+import { LoggingMiddleware } from './middleware/logging/logging.middleware';
+import { MiddlewareModule } from './middleware/middleware.module';
 
 @Module({
   imports: [
@@ -48,7 +49,8 @@ import { RetryModule } from './common/retry/retry.module';
     FallbackModule,
     CircuitBreakerModule,
     TimeoutModule,
-    RetryModule
+    RetryModule,
+    UsersModule,
   ],
   controllers: [],
   providers: [

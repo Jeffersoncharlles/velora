@@ -1,8 +1,9 @@
 import { HttpService } from '@nestjs/axios';
 import { Injectable, UnauthorizedException } from '@nestjs/common';
-import { serviceConfig } from '@/config/gateway.config';
 import { JwtService } from '@nestjs/jwt';
 import { firstValueFrom } from 'rxjs';
+import { serviceConfig } from '@/config/gateway.config';
+import { type ProxyResponse, ProxyService } from '../../proxy/services/proxy.service';
 import type { LoginDto } from '../dtos/login.dto';
 import type { RegisterDto } from '../dtos/register.dto';
 
@@ -27,12 +28,13 @@ export class AuthService {
   constructor(
     private readonly jwtService: JwtService,
     private readonly httpService: HttpService,
+    private readonly proxyService: ProxyService,
   ) {}
 
-  validateJwtToken(token: string): Promise<any> {
+  validateJwtToken(token: string): unknown {
     try {
       return this.jwtService.verify(token);
-    } catch (error) {
+    } catch {
       throw new UnauthorizedException('Invalid token');
     }
   }
@@ -44,32 +46,14 @@ export class AuthService {
         }),
       );
       return data;
-    } catch (error) {
+    } catch {
       throw new UnauthorizedException('Invalid session token');
     }
   }
-  async login(payload: LoginDto): Promise<AuthResponse> {
-    try {
-      const { data } = await firstValueFrom(
-        this.httpService.post(`${serviceConfig.users.url}/login`, payload, {
-          timeout: serviceConfig.users.timeout,
-        }),
-      );
-      return data;
-    } catch (error) {
-      throw new UnauthorizedException('Invalid credentials');
-    }
+  async login(payload: LoginDto): Promise<ProxyResponse> {
+    return this.proxyService.proxyRequest('users', 'POST', '/auth/login', payload);
   }
-  async register(payload: RegisterDto): Promise<AuthResponse> {
-    try {
-      const { data } = await firstValueFrom(
-        this.httpService.post(`${serviceConfig.users.url}/auth/register`, payload, {
-          timeout: serviceConfig.users.timeout,
-        }),
-      );
-      return data;
-    } catch (error) {
-      throw new UnauthorizedException('Registration failed');
-    }
+  async register(payload: RegisterDto): Promise<ProxyResponse> {
+    return this.proxyService.proxyRequest('users', 'POST', '/auth/register', payload);
   }
 }

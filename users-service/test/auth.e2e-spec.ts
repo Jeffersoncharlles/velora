@@ -1,6 +1,7 @@
 import { ValidationPipe } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
+import { SwaggerModule } from '@nestjs/swagger';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import bcrypt from 'bcryptjs';
 import request from 'supertest';
@@ -11,6 +12,7 @@ import { AppModule } from '../src/app.module.js';
 import { User } from '../src/domain/users/entities/user.entity.js';
 import { UserStatus } from '../src/domain/users/entities/user-status.enum.js';
 import { ProtectedTestController } from './support/protected-test.controller.js';
+import { swaggerConfig } from '../src/config/swagger.config.js';
 
 const uniqueEmail = (label: string) =>
   `${label}-${crypto.randomUUID()}@example.com`;
@@ -346,5 +348,61 @@ describe('Authentication endpoints', () => {
       .get('/_test/protected')
       .set('Authorization', `Bearer ${incorrectlySignedToken}`)
       .expect(401);
+  });
+
+  it('validates a JWT and returns only its authenticated identity', async () => {
+    const email = uniqueEmail('validate-token');
+    createdEmails.push(email);
+
+    await request(app.getHttpServer())
+      .post('/auth/register')
+      .send({
+        email,
+        password: 'secret123',
+        firstName: 'Token',
+        lastName: 'Validation',
+        role: 'seller',
+      })
+      .expect(201);
+    const loginResponse = await request(app.getHttpServer())
+      .post('/auth/login')
+      .send({ email, password: 'secret123' })
+      .expect(200);
+
+    const response = await request(app.getHttpServer())
+      .get('/auth/validate-token')
+      .set('Authorization', `Bearer ${loginResponse.body.token}`)
+      .expect(200);
+
+    expect(response.body).toEqual({
+      userId: loginResponse.body.user.id,
+      email,
+      role: 'seller',
+    });
+  });
+
+  it('rejects token validation without a valid JWT', async () => {
+    await request(app.getHttpServer()).get('/auth/validate-token').expect(401);
+    await request(app.getHttpServer())
+      .get('/auth/validate-token')
+      .set('Authorization', 'Bearer invalid-token')
+      .expect(401);
+  });
+
+  it('exposes the public health contract without JWT', async () => {
+    const response = await request(app.getHttpServer()).get('/health').expect(200);
+
+    expect(response.body).toEqual({ status: 'ok', service: 'users-service' });
+  });
+
+  it('generates OpenAPI documentation without password response fields', () => {
+    const document = SwaggerModule.createDocument(app, swaggerConfig);
+
+    expect(document.info).toMatchObject({ title: 'Users Service', version: '1.0' });
+    expect(document.components?.securitySchemes).toHaveProperty('bearer');
+    expect(document.paths).toHaveProperty('/auth/validate-token');
+    expect(document.paths).toHaveProperty('/health');
+    expect(JSON.stringify(document.paths['/auth/login']?.post?.responses)).not.toContain('password');
+    expect(JSON.stringify(document.paths['/users/profile']?.get?.responses)).not.toContain('password');
   });
 });
