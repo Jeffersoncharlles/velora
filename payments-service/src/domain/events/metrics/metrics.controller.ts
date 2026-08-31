@@ -1,6 +1,5 @@
 import { Controller, Get, Logger, Post } from '@nestjs/common';
-// import  { MetricsService } from './metrics.service';
-import { PaymentConsumerService } from '../payment-consumer/payment-consumer.service';
+import { MetricsService } from './metrics.service';
 import type {
   ConsumerMetrics,
   GetHealthResponse,
@@ -10,7 +9,7 @@ import type {
 @Controller('metrics')
 export class MetricsController {
   private readonly logger = new Logger(MetricsController.name);
-  constructor(private readonly metricsService: PaymentConsumerService) {}
+  constructor(private readonly metricsService: MetricsService) {}
 
   @Get()
   getMetrics(): ConsumerMetrics & {

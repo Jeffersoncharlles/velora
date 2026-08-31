@@ -100,6 +100,12 @@ export class MetricsService {
     this.logger.log(`🔄 Metrics reset`);
   }
 
+  setUpdateMetrics() {}
+
+  setstartedMetrics(): void {
+    this.#metrics.startedAt = new Date();
+  }
+
   calculateUptime(startedAt: Date): string {
     const diff = Date.now() - startedAt.getTime();
     const seconds = Math.floor(diff / 1000);
