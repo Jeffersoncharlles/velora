@@ -1,0 +1,21 @@
+services:
+  users-db:
+    image: postgres:15.3-alpine
+    container_name: users-db
+    environment:
+      POSTGRES_DB: ${DB_DATABASE}
+      POSTGRES_USER: ${DB_USERNAME}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - '5433:5432'
+    volumes:
+      - users-db-data:/var/lib/postgresql/data
+    networks:
+      - users-network
+
+volumes:
+  users-db-data:
+
+networks:
+  users-network:
+    driver: bridge

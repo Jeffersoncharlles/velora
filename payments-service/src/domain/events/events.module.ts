@@ -5,6 +5,8 @@ import { PaymentQueueService } from './payment-queue/payment-queue.service';
 import { PaymentConsumerService } from './payment-consumer/payment-consumer.service';
 import { DlqService } from './dlq/dlq.service';
 import { DlqController } from './dlq/dlq.controller';
+import { MetricsController } from './metrics/metrics.controller';
+import { MetricsService } from './metrics/metrics.service';
 
 @Module({
   imports: [ConfigModule],
@@ -13,8 +15,9 @@ import { DlqController } from './dlq/dlq.controller';
     PaymentQueueService,
     PaymentConsumerService,
     DlqService,
+    MetricsService,
   ],
   exports: [RabbitmqService, PaymentQueueService, PaymentConsumerService],
-  controllers: [DlqController],
+  controllers: [DlqController, MetricsController],
 })
 export class EventsModule {}

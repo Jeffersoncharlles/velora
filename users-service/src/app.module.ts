@@ -1,11 +1,19 @@
 import { Module } from '@nestjs/common';
-import { AppController } from '@src/app.controller.js';
-import { AppService } from './app.service.js';
-
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { createDatabaseConfig } from './config/database.config.js';
+import { AuthModule } from './domain/auth/auth.module.js';
+import { UsersModule } from './domain/users/users.module.js';
 
 @Module({
-  imports: [],
-  controllers: [AppController],
-  providers: [AppService],
+  imports: [
+    ConfigModule.forRoot({ isGlobal: true }),
+    TypeOrmModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: createDatabaseConfig,
+    }),
+    UsersModule,
+    AuthModule,
+  ],
 })
 export class AppModule {}

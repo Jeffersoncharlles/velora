@@ -2,17 +2,20 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { PaymentQueueService } from '../payment-queue/payment-queue.service';
 import type { PaymentOrderMessage } from '../payment-queue.interface';
 import { RabbitmqService } from '../rabbitmq/rabbitmq.service';
+import { MetricsService } from '../metrics/metrics.service';
 
 @Injectable()
 export class PaymentConsumerService implements OnModuleInit {
   private readonly logger = new Logger(PaymentConsumerService.name);
   constructor(
+    private readonly metricsService: MetricsService,
     private readonly paymentQueueService: PaymentQueueService,
     private readonly rabbitmqService: RabbitmqService,
   ) {}
 
   async onModuleInit() {
     this.logger.log(`🚀 Starting Payment Consumer Service`);
+    this.metricsService.setstartedMetrics();
     await this.#startConsuming();
   }
 
@@ -41,6 +44,7 @@ export class PaymentConsumerService implements OnModuleInit {
   }
 
   #processPaymentOrder(msg: PaymentOrderMessage): void {
+    const startTime = Date.now();
     try {
       // Log inicial com informacoes da mensagem
       this.logger.log(
@@ -60,7 +64,9 @@ export class PaymentConsumerService implements OnModuleInit {
 
       // TODO: Processar pagamento chamando o gateway de pagamento externo
       this.logger.log(`💳 Payment order received and validated`);
+      this.metricsService.updateMetrics(true, startTime);
     } catch (error) {
+      this.metricsService.updateMetrics(true, startTime);
       this.logger.error('❌ Error processing payment order:', error);
 
       //IMPORTANTE: Relancamos o erro para que o RabbitMQ fazer NACK
