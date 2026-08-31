@@ -1,4 +1,12 @@
-# Scaffold do Users Service
+# SPEC: Scaffold do users-service
+
+## Dados de Referencia
+
+**Serviço:** users-service  
+**Porta:** 3000  
+**Status:** Pendente  
+**Criado em:** 2026-08-31  
+**Depende de:** Nenhuma
 
 ## Objetivo
 
