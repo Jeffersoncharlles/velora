@@ -57,6 +57,20 @@ $ pnpm run test:e2e
 $ pnpm run test:cov
 ```
 
+## Manual login test
+
+With the service running, execute the end-to-end login check using `curl`. It registers a unique user, logs in, and verifies that the response has a JWT and does not expose the password.
+
+```bash
+$ pnpm run test:curl-login
+```
+
+Set `USERS_SERVICE_URL` to target a service running at another address:
+
+```bash
+$ USERS_SERVICE_URL=http://localhost:3001 pnpm run test:curl-login
+```
+
 ## Deployment
 
 When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.

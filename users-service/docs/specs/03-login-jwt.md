@@ -6,137 +6,327 @@
 **Porta:** 3000  
 **Status:** Pendente  
 **Criado em:** 2026-08-31  
-**Depende de:** [02-user-registration](./02-user-registration.md)
+**Depende de:** [01-scaffold](./01-scaffold.md), [02-user-registration](./02-user-registration.md)
 
-## Objetivo
+## 1. Objetivo
 
-Disponibilizar a autenticacao de usuarios cadastrados por meio de `POST /auth/login`, validando suas credenciais e retornando um JWT com validade de 24 horas.
+Implementar o endpoint de login no `users-service`, permitindo que usuários registrados autentiquem-se com email e senha e recebam um token JWT. O token será utilizado futuramente para proteger rotas autenticadas no marketplace.
 
-## Escopo Funcional
+Este spec NÃO inclui proteção de rotas (guards), refresh tokens, sessions ou qualquer mecanismo além da geração do JWT básico no login.
 
-- Estender o `AuthModule` existente para suportar o fluxo de login.
-- Disponibilizar exclusivamente o endpoint `POST /auth/login` para esta funcionalidade.
-- O endpoint deve receber os dados definidos no DTO de login.
-- O servico deve buscar o usuario pelo email informado.
-- Quando o email nao corresponder a um usuario existente, o endpoint deve retornar HTTP `401 Unauthorized` com a mensagem exata `Credenciais inválidas`.
-- Quando o usuario existir, a senha recebida deve ser comparada com o hash bcrypt armazenado no campo `password`.
-- Quando a senha nao corresponder ao hash armazenado, o endpoint deve retornar HTTP `401 Unauthorized` com a mensagem exata `Credenciais inválidas`.
-- A mesma mensagem generica deve ser usada para email inexistente e senha incorreta, sem revelar qual credencial falhou.
-- A verificacao de conta ativa deve ocorrer somente apos a validacao da senha, para nao expor o estado de contas a requisicoes com credenciais invalidas.
-- Quando as credenciais forem validas, mas o `status` do usuario for diferente de `active`, o endpoint deve retornar HTTP `401 Unauthorized` com a mensagem exata `Conta inativa`.
-- Quando as credenciais forem validas e a conta estiver ativa, o servico deve gerar um JWT com expiracao de 24 horas.
-- O token deve ser assinado com o valor fornecido pela variavel de ambiente `JWT_SECRET`.
-- `JWT_SECRET` deve ser obrigatoria para a aplicacao e nao pode possuir valor padrao ou ser definida diretamente no codigo-fonte.
-- O endpoint deve retornar o usuario autenticado sem o campo `password`, junto com o token JWT gerado.
-- As dependencias de autenticacao devem ser compativeis com NestJS, `@nestjs/jwt`, `@nestjs/passport`, `passport`, `passport-jwt` e `bcryptjs`.
+---
 
-## DTO de Login
+## 2. Contexto
 
-O payload de entrada do `POST /auth/login` deve aceitar somente os campos abaixo.
+O `users-service` já possui (specs 01 e 02):
 
-| Campo | Obrigatorio | Regras de validacao |
-| --- | --- | --- |
-| `email` | Sim | Deve ser uma string em formato de email valido. |
-| `password` | Sim | Deve ser uma string com, no minimo, 6 caracteres. |
+- NestJS configurado com `ValidationPipe` global (`whitelist`, `forbidNonWhitelisted`, `transform`)
+- TypeORM conectado ao PostgreSQL (`users_db`, porta 5433)
+- Entidade `User` com campos: `id`, `email`, `password` (com `@Exclude()`), `firstName`, `lastName`, `role`, `status`, `createdAt`, `updatedAt`
+- Enums `UserRole` (`seller`, `buyer`) e `UserStatus` (`active`, `inactive`)
+- `UsersService` com métodos `findByEmail(email)` e `create(data)`
+- `AuthModule` com `AuthController` e `AuthService` (endpoint `POST /auth/register` funcionando)
+- Senha armazenada como hash bcrypt no banco de dados
+- Campo `password` excluído das respostas via `@Exclude()` do `class-transformer`
+- `bcryptjs` já instalado como dependência
 
-- Propriedades ausentes, invalidas ou nao previstas devem resultar em erro de validacao.
-- As mensagens de validacao devem identificar claramente o campo invalido e a regra violada.
+### Dependências adicionais necessárias
 
-## Configuracao de Ambiente
+- `@nestjs/jwt` — módulo JWT para NestJS
+- `@nestjs/passport` — integração Passport com NestJS
+- `passport` — framework de autenticação
+- `passport-jwt` — estratégia JWT para Passport
+- `@types/passport-jwt` — tipos TypeScript para passport-jwt (devDependency)
 
-| Variavel | Obrigatoria | Finalidade |
-| --- | --- | --- |
-| `JWT_SECRET` | Sim | Chave secreta usada para assinar os tokens JWT emitidos pelo servico. |
+---
 
-- O arquivo de exemplo de ambiente deve documentar `JWT_SECRET` sem incluir um segredo real.
-- O segredo nao pode ser exposto em respostas HTTP, logs ou mensagens de erro.
+## 3. Requisitos Funcionais
 
-## Estrutura do Payload JWT
+### RF-01: Instalação de Dependências
 
-Todo token emitido deve conter os seguintes dados de negocio:
+As seguintes dependências devem ser adicionadas ao projeto:
 
-| Claim | Origem | Regra |
-| --- | --- | --- |
-| `sub` | `User.id` | UUID do usuario autenticado. |
-| `email` | `User.email` | Email do usuario autenticado. |
-| `role` | `User.role` | Deve ser `seller` ou `buyer`. |
+- **dependencies:** `@nestjs/jwt`, `@nestjs/passport`, `passport`, `passport-jwt`
+- **devDependencies:** `@types/passport-jwt`
 
-- O token deve possuir expiracao de 24 horas a partir de sua emissao.
-- O payload JWT nao deve conter `password`, hash de senha, `status`, timestamps ou outros dados nao definidos nesta SPEC.
+### RF-02: Variável de Ambiente JWT_SECRET
 
-## Estrutura da Resposta de Sucesso
+- Deve ser adicionada a variável `JWT_SECRET` ao arquivo `.env` com um valor para desenvolvimento local
+- Deve ser adicionada a variável `JWT_SECRET` ao arquivo `.env.example` (sem valor, apenas o nome)
+- O `AuthModule` deve consumir essa variável via `ConfigService` do `@nestjs/config`
 
-O corpo de uma resposta HTTP `200 OK` deve possuir a seguinte estrutura funcional:
+### RF-03: Configuração do JwtModule
 
-| Campo | Conteudo |
-| --- | --- |
-| `user` | Dados publicos do usuario autenticado. |
-| `token` | JWT assinado e valido por 24 horas. |
+O `AuthModule` deve registrar o `JwtModule` com as seguintes configurações:
 
-O objeto `user` deve conter:
+- O `secret` deve ser lido da variável de ambiente `JWT_SECRET` via `ConfigService`
+- O tempo de expiração do token deve ser de **24 horas**
+- O registro deve ser assíncrono (`registerAsync`) para poder injetar o `ConfigService`
 
-- `id`
-- `email`
-- `firstName`
-- `lastName`
-- `role`
-- `status`
-- `createdAt`
-- `updatedAt`
+### RF-04: DTO de Login
 
-O objeto `user` nunca deve conter `password`.
+Deve ser criado um DTO de login em `src/auth/dto/login.dto.ts` com as seguintes validações:
 
-## Respostas Esperadas
+| Campo    | Tipo   | Obrigatório | Regras de Validação            |
+|----------|--------|-------------|--------------------------------|
+| email    | string | Sim         | Deve ser um email válido       |
+| password | string | Sim         | Mínimo de 6 caracteres         |
 
-### `200 OK`
+### RF-05: Endpoint de Login
 
-Deve ser retornado quando o email e a senha forem validos e a conta estiver com `status` igual a `active`.
+| Propriedade  | Valor            |
+|--------------|------------------|
+| Método       | `POST`           |
+| Rota         | `/auth/login`    |
+| Body         | JSON (DTO login) |
+| Autenticação | Nenhuma (público)|
 
-Deve retornar um objeto com `user` sem `password` e `token` contendo um JWT valido.
+O endpoint deve executar a seguinte lógica, nesta ordem:
 
-### `400 Bad Request`
+1. Receber os dados validados pelo DTO (email e senha)
+2. Buscar o usuário pelo email no banco de dados (utilizando o `UsersService.findByEmail`)
+3. Se o usuário **não for encontrado**, retornar erro **401 Unauthorized** com a mensagem `Credenciais inválidas`
+4. Se o usuário for encontrado, comparar a senha fornecida com o hash armazenado usando bcrypt
+5. Se a senha **não corresponder**, retornar erro **401 Unauthorized** com a mensagem `Credenciais inválidas` (mesma mensagem — não revelar se o erro é no email ou na senha)
+6. Se a senha corresponder, verificar se o `status` do usuário é `active`
+7. Se o status **não for** `active`, retornar erro **401 Unauthorized** com a mensagem `Conta inativa`
+8. Se tudo for válido, gerar um token JWT com o payload definido na seção 4.2
+9. Retornar o objeto do usuário (sem `password`) junto com o token
 
-Deve ser retornado quando o payload estiver ausente, contiver dados invalidos ou possuir propriedades nao permitidas.
+### RF-06: Geração do Token JWT
 
-O corpo da resposta deve incluir uma lista de erros de validacao claros, associando cada mensagem ao campo ou regra invalida.
+O token JWT deve ser gerado pelo `JwtService` (provido pelo `@nestjs/jwt`) com o payload descrito na seção 4.2. A expiração de 24 horas já estará configurada globalmente no módulo (RF-03).
 
-### `401 Unauthorized`
+### RF-07: Busca de Usuário com Senha para Validação
 
-Deve ser retornado nas seguintes situacoes:
+O `UsersService.findByEmail` existente utiliza o método padrão do TypeORM para buscar o usuário. Contudo, o campo `password` na entidade `User` possui o decorator `@Exclude()` do `class-transformer`.
 
-- Email inexistente: mensagem `Credenciais inválidas`.
-- Senha incorreta: mensagem `Credenciais inválidas`.
-- Conta inativa com credenciais validas: mensagem `Conta inativa`.
+Como o login precisa acessar o campo `password` para comparação com bcrypt, o `UsersService` deve oferecer uma forma de buscar o usuário **incluindo o campo password** para uso interno do `AuthService`. Isso pode ser feito através de um novo método dedicado ou ajustando a query para selecionar explicitamente o campo password.
 
-Nenhuma resposta `401` pode retornar o objeto do usuario, token, senha ou hash de senha.
+**Importante:** o campo `password` deve continuar sendo excluído de todas as respostas da API — a seleção explícita é apenas para uso interno no fluxo de autenticação.
 
-## Fora de Escopo
+---
 
-- Guards de autenticacao.
-- Protecao de rotas existentes ou futuras.
-- Estrategia JWT para validacao de requisicoes autenticadas.
-- Autorizacao baseada em papel.
-- Sessoes.
-- Refresh tokens, rotacao ou revogacao de tokens.
-- Logout.
-- Recuperacao, alteracao ou redefinicao de senha.
-- Confirmacao ou verificacao de email.
-- Endpoints adicionais de autenticacao.
-- Integracoes com API Gateway, mensageria ou outros microservicos.
+## 4. Estrutura de Dados
 
-## Criterios de Aceite
+### 4.1 DTO de Login (entrada)
 
-- O `AuthModule` existente disponibiliza `POST /auth/login` sem remover ou alterar o comportamento de `POST /auth/register`.
-- Uma requisicao valida com email existente, senha correta e conta ativa retorna HTTP `200`.
-- A resposta HTTP `200` possui `user` e `token`.
-- O objeto `user` retornado possui `id`, `email`, `firstName`, `lastName`, `role`, `status`, `createdAt` e `updatedAt`, e nao possui `password`.
-- O token retornado pode ser validado usando `JWT_SECRET` e possui `sub`, `email` e `role` correspondentes ao usuario autenticado.
-- O token possui expiracao de 24 horas a partir de sua emissao.
-- O token nao possui `password`, hash de senha, `status` ou timestamps no payload de negocio.
-- Um email inexistente retorna HTTP `401` com a mensagem exata `Credenciais inválidas`, sem usuario ou token.
-- Uma senha incorreta retorna HTTP `401` com a mensagem exata `Credenciais inválidas`, sem usuario ou token.
-- Email inexistente e senha incorreta retornam a mesma mensagem de erro.
-- Uma conta inativa com email e senha validos retorna HTTP `401` com a mensagem exata `Conta inativa`, sem usuario ou token.
-- Email invalido, senha ausente, senha com menos de 6 caracteres e propriedades nao permitidas retornam HTTP `400` com erros de validacao claros.
-- `JWT_SECRET` e obtida exclusivamente da configuracao de ambiente, sem segredo padrao ou segredo definido diretamente no codigo-fonte.
-- A implementacao nao adiciona guards, protecao de rotas, sessoes, refresh tokens ou mecanismos alem da emissao basica de JWT definida nesta SPEC.
+| Campo    | Tipo   | Obrigatório | Regras de Validação            |
+|----------|--------|-------------|--------------------------------|
+| email    | string | Sim         | Deve ser um email válido       |
+| password | string | Sim         | Mínimo de 6 caracteres         |
+
+### 4.2 Payload do Token JWT
+
+| Campo | Tipo   | Descrição                              |
+|-------|--------|----------------------------------------|
+| sub   | string | ID do usuário (UUID)                   |
+| email | string | Email do usuário                       |
+| role  | string | Role do usuário (`seller` ou `buyer`)  |
+
+### 4.3 Resposta de Sucesso (saída)
+
+```json
+{
+  "user": {
+    "id": "uuid-do-usuario",
+    "email": "user@example.com",
+    "firstName": "João",
+    "lastName": "Silva",
+    "role": "buyer",
+    "status": "active",
+    "createdAt": "2026-02-17T10:00:00.000Z",
+    "updatedAt": "2026-02-17T10:00:00.000Z"
+  },
+  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+}
+```
+
+O campo `password` **NÃO** deve estar presente dentro do objeto `user`.
+
+---
+
+## 5. Respostas Esperadas
+
+### 5.1 Sucesso — 200 OK
+
+Quando o login é realizado com sucesso. Retorna o objeto do usuário (sem password) e o token JWT.
+
+```json
+{
+  "user": {
+    "id": "uuid-do-usuario",
+    "email": "user@example.com",
+    "firstName": "João",
+    "lastName": "Silva",
+    "role": "buyer",
+    "status": "active",
+    "createdAt": "2026-02-17T10:00:00.000Z",
+    "updatedAt": "2026-02-17T10:00:00.000Z"
+  },
+  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+}
+```
+
+### 5.2 Erro de Validação — 400 Bad Request
+
+Quando os dados de entrada não passam na validação do DTO.
+
+```json
+{
+  "statusCode": 400,
+  "message": [
+    "email must be an email",
+    "password must be longer than or equal to 6 characters"
+  ],
+  "error": "Bad Request"
+}
+```
+
+### 5.3 Credenciais Inválidas — 401 Unauthorized
+
+Quando o email não existe no banco **ou** a senha não corresponde ao hash. A mesma mensagem genérica deve ser usada em ambos os casos (segurança).
+
+```json
+{
+  "statusCode": 401,
+  "message": "Credenciais inválidas",
+  "error": "Unauthorized"
+}
+```
+
+### 5.4 Conta Inativa — 401 Unauthorized
+
+Quando o email e a senha estão corretos, mas o status da conta não é `active`.
+
+```json
+{
+  "statusCode": 401,
+  "message": "Conta inativa",
+  "error": "Unauthorized"
+}
+```
+
+---
+
+## 6. Estrutura de Pastas Esperada
+
+Novos arquivos e alterações em relação às specs anteriores:
+
+```
+users-service/
+├── .env                               # (alterado) adicionar JWT_SECRET
+├── .env.example                       # (alterado) adicionar JWT_SECRET
+└── src/
+    ├── auth/
+    │   ├── auth.module.ts             # (alterado) registrar JwtModule e PassportModule
+    │   ├── auth.controller.ts         # (alterado) adicionar endpoint POST /auth/login
+    │   ├── auth.service.ts            # (alterado) adicionar método login
+    │   └── dto/
+    │       ├── register.dto.ts        # (existente, sem alteração)
+    │       └── login.dto.ts           # (novo)
+    └── users/
+        └── users.service.ts           # (alterado) adicionar método para busca com password
+```
+
+---
+
+## 7. Critérios de Aceite
+
+### CA-01: Login com credenciais válidas retorna 200
+
+- [ ] Registrar um usuário via `POST /auth/register`
+- [ ] Enviar `POST /auth/login` com email e senha corretos
+- [ ] A resposta deve ter status `200`
+- [ ] A resposta deve conter um objeto `user` com os campos: `id`, `email`, `firstName`, `lastName`, `role`, `status`, `createdAt`, `updatedAt`
+- [ ] O campo `password` **NÃO** deve estar presente no objeto `user`
+- [ ] A resposta deve conter um campo `token` com uma string JWT válida
+
+### CA-02: Token JWT contém o payload correto
+
+- [ ] O token retornado no login deve ser decodificável
+- [ ] O payload deve conter `sub` (UUID do usuário), `email` e `role`
+- [ ] O token deve ter expiração de 24 horas (`exp` no payload)
+
+### CA-03: Email inexistente retorna 401 com mensagem genérica
+
+- [ ] Enviar `POST /auth/login` com um email que não existe no banco
+- [ ] A resposta deve ter status `401`
+- [ ] A mensagem deve ser `Credenciais inválidas`
+- [ ] A resposta **NÃO** deve indicar que o email não foi encontrado
+
+### CA-04: Senha incorreta retorna 401 com mesma mensagem genérica
+
+- [ ] Enviar `POST /auth/login` com email válido e senha incorreta
+- [ ] A resposta deve ter status `401`
+- [ ] A mensagem deve ser `Credenciais inválidas` (idêntica ao CA-03)
+- [ ] A resposta **NÃO** deve indicar que a senha está incorreta
+
+### CA-05: Conta inativa retorna 401 com mensagem específica
+
+- [ ] Ter um usuário no banco com `status: inactive`
+- [ ] Enviar `POST /auth/login` com email e senha corretos desse usuário
+- [ ] A resposta deve ter status `401`
+- [ ] A mensagem deve ser `Conta inativa`
+
+### CA-06: Validação de email inválido retorna 400
+
+- [ ] Enviar `POST /auth/login` com `email: "nao-e-email"` deve retornar status `400`
+- [ ] A resposta deve conter mensagem de erro indicando que o email é inválido
+
+### CA-07: Validação de senha curta retorna 400
+
+- [ ] Enviar `POST /auth/login` com `password: "123"` (menos de 6 caracteres) deve retornar status `400`
+- [ ] A resposta deve conter mensagem de erro sobre o tamanho mínimo da senha
+
+### CA-08: Campos obrigatórios ausentes retorna 400
+
+- [ ] Enviar `POST /auth/login` com body vazio `{}` deve retornar status `400`
+- [ ] A resposta deve conter mensagens de erro para `email` e `password`
+
+### CA-09: JWT_SECRET configurado via variável de ambiente
+
+- [ ] O arquivo `.env` deve conter a variável `JWT_SECRET` com um valor de desenvolvimento
+- [ ] O arquivo `.env.example` deve conter `JWT_SECRET=` (sem valor)
+- [ ] O `AuthModule` deve ler o secret via `ConfigService`, não hardcoded
+
+### CA-10: Dependências instaladas
+
+- [ ] `@nestjs/jwt`, `@nestjs/passport`, `passport` e `passport-jwt` devem constar no `package.json` em `dependencies`
+- [ ] `@types/passport-jwt` deve constar em `devDependencies`
+
+### CA-11: Testes automatizados passam
+
+- [ ] Devem existir testes unitários para o `AuthService` cobrindo: login com sucesso, email inexistente (401), senha incorreta (401), conta inativa (401) e geração correta do payload JWT
+- [ ] `npm run test` deve executar todos os testes sem falhas (incluindo testes das specs anteriores)
+
+---
+
+## 8. Fora de Escopo
+
+- Proteção de rotas com guards (JWT guard, roles guard)
+- Estratégia JWT do Passport (JwtStrategy) — será implementada na spec de proteção de rotas
+- Refresh tokens
+- Sessions
+- Logout / invalidação de tokens
+- Rate limiting no endpoint de login
+- Swagger / OpenAPI
+- Recuperação de senha
+- Integração com outros microserviços
+- Seeds ou migrations
+- CI/CD
+
+---
+
+## 9. Commits
+
+Faça um commit granular após cada item implementado nesta spec. Sugestão de sequência:
+
+1. **Commit:** Instalar dependências JWT e Passport
+2. **Commit:** Adicionar JWT_SECRET ao .env e .env.example
+3. **Commit:** Criar DTO de login com validações
+4. **Commit:** Configurar JwtModule e PassportModule no AuthModule
+5. **Commit:** Adicionar método de busca de usuário com password no UsersService
+6. **Commit:** Implementar método login no AuthService
+7. **Commit:** Adicionar endpoint POST /auth/login no AuthController
+8. **Commit:** Adicionar testes unitários do login
